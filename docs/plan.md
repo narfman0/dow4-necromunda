@@ -79,9 +79,9 @@ Three layers, fastest first. Each question goes to the fastest layer that can an
 
 | Layer | Answers | Cost |
 |---|---|---|
-| **Rules** (`core/`, `tools/core.sh`): no game, no Unity | injuries, experience, money, hiring, who snowballs | 1,000 campaigns of 12 turns in about 1 s |
+| **Rules** (`core/`, `tools/core.sh`): no game, no Unity | injuries, experience, money, hiring, who snowballs | 1,000 campaigns of 12 turns in 1.4 s |
 | **Repeat fights in one running game** (not built) | weapons, health, cover, how long a fight lasts | one start, then only the fights |
-| **Full start with pictures** (`tools/gangtest.sh`) | colours, names, screens, crashes | about 95 s to the first shot, 2.5 min in all |
+| **Full start with pictures** (`tools/gangtest.sh`) | colours, names, screens, crashes | 95-110 s to the first shot, 155-172 s in all |
 
 - The fight in the first layer is a stand-in: no map, cover, movement or weapon ranges. It judges the campaign, not a fight.
 - The game's own combat cannot be taken out: it is compiled into the game, and one function (`Game.SetupBattle`) makes both
