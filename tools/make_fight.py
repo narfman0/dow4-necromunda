@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Write the spec of a gang fight and compile it with dow4-campaign's mission compiler.
+
+    make_fight.py onebody [--out DIR]
+
+Test 1 of docs/plan.md: ten single-model humans a side, same gang, two colours. The compiled mission holds game data:
+local use only. After compiling, every unit we spawn gets ModelCount 1 and the two slots get the crews' colours.
+"""
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CAMPAIGN = ROOT.parent / "dow4-campaign"
+DUMP = ROOT.parent / "dow4-mods" / "dumps" / "build-27447005"
+sys.path.insert(0, str(ROOT.parent / "dow4-mods" / "tools"))
+from mapgeo import MapGeo  # noqa: E402
+
+CANVAS = "HiveCity_Manufactorum_c02m13_ManufactorumDefence"
+CREW = ["unit_imp_commander_default"] + ["unit_imp_veteran_default"] * 2 + ["unit_imp_guardsman_lasgun_default"] * 7
+COLOURS = {1: (0.10, 0.25, 0.75), 2: (0.80, 0.15, 0.10)}
+APART = 60  # metres between the two crews at the start
+
+
+def lines(geo):
+    """The most open pair of start lines on the map: ten places each, all on free ground, open ground between them."""
+    best = None
+    for cx in range(int(geo.x0) + 50, int(geo.x1) - 50, 6):
+        for cy in range(int(geo.y0) + 50, int(geo.y1) - 50, 6):
+            for ax, ay in ((1, 0), (0, 1)):
+                sides = [[(cx + s * ax * (APART / 2 + 4 * (i // 5)) + ay * 5 * (i % 5 - 2),
+                           cy + s * ay * (APART / 2 + 4 * (i // 5)) + ax * 5 * (i % 5 - 2)) for i in range(10)]
+                         for s in (-1, 1)]
+                if any(geo.blocked(*p) for side in sides for p in side):
+                    continue
+                free = sum(not geo.blocked(cx + dx, cy + dy) for dx in range(-40, 41, 5) for dy in range(-40, 41, 5))
+                if best is None or free > best[0]:
+                    best = (free, (cx, cy), sides)
+    if best is None:
+        sys.exit("no open ground for two crews")
+    return best
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("name", choices=["onebody"])
+    ap.add_argument("--out", type=Path, default=ROOT / "out")
+    args = ap.parse_args()
+    geo = MapGeo(json.loads((DUMP / "battlefields" / f"{CANVAS}.json").read_text()))
+    free, (cx, cy), sides = lines(geo)
+    print(f"centre {cx}, {cy}; {free} of 289 points around it are free")
+    spec = {
+        "id": "HiveCity_Manufactorum_Gang_onebody", "canvas": CANVAS, "title": "Gang test: one body each",
+        "description": "Ten single fighters a side.", "clearSlots": [1, 2], "nudge": 10,
+        "objectives": [{"id": "rout", "text": "Drive off the rival crew", "level": "primary", "start": True, "win": True,
+                        "done": {"groupDead": "rivals"}}],
+        "loseWhen": {"groupDead": "crew"},
+        "events": [{"id": "start", "when": {"at": 2}, "do": [
+            {"fog": False},
+            *({"spawn": [[u, x, y] for u, (x, y) in zip(CREW, sides[k])], "slot": k + 1, "group": g, "attack": [cx, cy]}
+              for k, g in enumerate(("crew", "rivals")))]}],
+        "dialogs": {}}
+    args.out.mkdir(parents=True, exist_ok=True)
+    path = args.out / "onebody.spec.json"
+    path.write_text(json.dumps(spec, indent=1))
+    subprocess.run([sys.executable, str(CAMPAIGN / "tools" / "build_mission.py"), str(path), "--out", str(args.out)], check=True)
+    finish(args.out / spec["id"], sum(len(e["spawn"]) for e in spec["events"][0]["do"] if "spawn" in e))
+
+
+def walk(node):
+    if isinstance(node, dict):
+        yield node
+        node = node.values()
+    if isinstance(node, (list, type({}.values()))):
+        for v in node:
+            yield from walk(v)
+
+
+def finish(pack, wanted):
+    singles = coloured = 0
+    for f in sorted(pack.rglob("*.json")):
+        data = json.loads(f.read_text())
+        hits = 0
+        for n in walk(data):
+            if "SpawnUnitScriptingActionConfig" in str(n.get("$type", "")) and str(n.get("UnitIdentifier")).startswith("unit_imp_"):
+                n["ModelCount"] = 1
+                singles += 1
+                hits += 1
+            if n.get("BattleSlotId") in COLOURS and isinstance(n.get("Color"), dict):
+                n["Color"] = dict(zip("RGBA", (*COLOURS[n["BattleSlotId"]], 1.0)))
+                coloured += 1
+                hits += 1
+        if hits:
+            f.write_text(json.dumps(data, indent=1))
+    print(f"{singles} single-model spawns (wanted {wanted}), {coloured} slot colours (wanted 2)")
+    if singles != wanted or coloured != 2:
+        sys.exit("the compiled mission is not what was asked for")
+
+
+if __name__ == "__main__":
+    main()
