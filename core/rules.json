@@ -1,0 +1,23 @@
+{
+ "startMoney": 300,
+ "crewSize": 10,
+ "xpFight": 1,
+ "xpKill": 2,
+ "xpWin": 1,
+ "xpPerLevel": 6,
+ "maxLevel": 6,
+ "healthPerLevel": 0.08,
+ "aimPerLevel": 0.05,
+ "winMoney": 80,
+ "loseMoney": 35,
+ "turfMoney": 25,
+ "hireCost": 60,
+ "medicCost": 40,
+ "fine": 45,
+ "hurt": 33,
+ "scar": 12,
+ "dead": 10,
+ "maxOut": 3,
+ "scarHealth": 0.1,
+ "minHealth": 0.4
+}
