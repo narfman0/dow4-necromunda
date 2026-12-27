@@ -1,6 +1,6 @@
 # Necromunda gang campaign for Dawn of War IV
 
-Plan, 2026-12-27, second version. Local only: no remote, nothing published.
+Plan, 2026-12-27, second version. The source is public; no release yet.
 
 Decided by the owner: one unit per fighter, permanent death, the real houses, one gang to start with, the enemy is the
 same gang in other colours, everything runs on `ai`.
