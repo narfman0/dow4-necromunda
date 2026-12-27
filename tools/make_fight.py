@@ -45,15 +45,15 @@ def lines(geo):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("name", choices=["onebody"])
+    ap.add_argument("name", choices=["onebody", "roster"], help="roster: the fighters of data/roster.json, made by the plugin")
     ap.add_argument("--out", type=Path, default=ROOT / "out")
-    ap.add_argument("--health", type=float, default=400, help="percent of a unit's normal health")
+    ap.add_argument("--health", type=float, default=100, help="percent, by script action: above 100 it did nothing in the game")
     args = ap.parse_args()
     geo = MapGeo(json.loads((DUMP / "battlefields" / f"{CANVAS}.json").read_text()))
     free, (cx, cy), sides = lines(geo)
     print(f"centre {cx}, {cy}; {free} of 289 points around it are free")
     spec = {
-        "id": "HiveCity_Manufactorum_Gang_onebody", "canvas": CANVAS, "title": "Gang test: one body each",
+        "id": f"HiveCity_Manufactorum_Gang_{args.name}", "canvas": CANVAS, "title": "Gang test: one body each",
         "description": "Ten single fighters a side.", "clearSlots": [1, 2], "nudge": 10,
         "objectives": [{"id": "rout", "text": "Drive off the rival crew", "level": "primary", "start": True, "win": True,
                         "done": {"groupDead": "rivals"}}],
@@ -64,10 +64,12 @@ def main():
               for k, g in enumerate(("crew", "rivals")))]}],
         "dialogs": {}}
     args.out.mkdir(parents=True, exist_ok=True)
-    path = args.out / "onebody.spec.json"
+    path = args.out / f"{args.name}.spec.json"
     path.write_text(json.dumps(spec, indent=1))
     subprocess.run([sys.executable, str(CAMPAIGN / "tools" / "build_mission.py"), str(path), "--out", str(args.out)], check=True)
     finish(args.out / spec["id"], sum(len(e["spawn"]) for e in spec["events"][0]["do"] if "spawn" in e), (cx, cy), args.health)
+    if args.name == "roster":
+        name_fighters(args.out / spec["id"] / "battleplan.json")
 
 
 def walk(node):
@@ -77,6 +79,23 @@ def walk(node):
     if isinstance(node, (list, type({}.values()))):
         for v in node:
             yield from walk(v)
+
+
+def name_fighters(path):
+    """The compiler only knows shipped units, so the fighters' own ids go in afterwards, in roster order."""
+    crews = json.loads((ROOT / "data" / "roster.json").read_text())["crews"]
+    left = {1: list(crews["crew"]["fighters"]), 2: list(crews["rivals"]["fighters"])}
+    plan = json.loads(path.read_text())
+    for n in walk(plan):
+        if "SpawnUnitScriptingActionConfig" in str(n.get("$type", "")) and n.get("BattleSlotId") in left:
+            f = left[n["BattleSlotId"]].pop(0)
+            if f["unit"] != n["UnitIdentifier"]:
+                sys.exit(f"{f['id']} is a {f['unit']}, its place is for a {n['UnitIdentifier']}")
+            n["UnitIdentifier"] = "unit_" + f["id"]
+    if any(left.values()):
+        sys.exit("fighters without a place")
+    path.write_text(json.dumps(plan, indent=1))
+    print("20 places carry fighters from the roster")
 
 
 def toughen(plan, health):

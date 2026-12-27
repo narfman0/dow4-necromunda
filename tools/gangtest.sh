@@ -18,7 +18,8 @@ while :; do
   echo "an online Steam came back: waiting again"; kill "$HOLD" 2>/dev/null || true
 done
 MAPS=$B/plugins/DoW4CustomMaps/maps
-trap 'rm -rf "$MAPS"/HiveCity_Manufactorum_Gang_*; leave_box' EXIT
+G=$B/plugins/DoW4Gang
+trap 'rm -rf "$MAPS"/HiveCity_Manufactorum_Gang_* "$G"; leave_box' EXIT
 date '+sandbox ours %T'
 # Another session's faction plugin and its test settings (spawned units, slots) must not reach our fight: leave_box puts
 # them back from the same folder dow4-campaign uses.
@@ -31,14 +32,18 @@ pgrep -u "$USER" -x steam >/dev/null || "$MODS/tools/steam-isolated.sh" start
 python3 "$HERE/tools/make_fight.py" "$FIGHT"
 ID=HiveCity_Manufactorum_Gang_$FIGHT
 mkdir -p "$MAPS"
+rm -rf "$G"
+[ "$FIGHT" = onebody ] || { mkdir -p "$G"; cp "$HERE/build/DoW4Gang.dll" "$HERE/data/roster.json" "$G/"; }
 cp "$MODS/build/CustomMaps/DoW4CustomMaps.dll" "$B/plugins/DoW4CustomMaps/"
 rsync -a --delete "$HERE/out/$ID/" "$MAPS/$ID/"
 read -r RES QUALITY <<< "${PICTURE:-1920x1080 medium}"
 printf 'RES=%s\nQUALITY=%s\n' "$RES" "$QUALITY" > "$B/../../../picture"
 "$MODS/tools/boxrun.sh" "$NAME" "{\"scenario\":\"$ID\",\"seconds\":${3:-240},\"maxSeconds\":900,\"shotEvery\":${4:-8},\"untilFinished\":true,\"fast\":true,\"speed\":${SPEED:-1}}"
 O=$HOME/dow4-test/runs/$NAME
+[ ! -f "$G/result.json" ] || cp "$G/result.json" "$O/"
+grep -a "gang:" "$O/LogOutput.log" | cut -c1-260 || true
 cp "$B/dumps/CustomMaps/custommaps.log" "$O/" || true
 grep -E "phase|result|groups:|finished" "$O/autoplay.log" | tail -40 || true
 grep -a "player_match_outcome" "$O/Player.log" | tail -1 | cut -c1-300 || true
-awk -F'\t' '$2 == "unit" && $3 !~ /^unit_imp_/ {n++} END {print n + 0 " units that are not ours"}' "$O/spawns.tsv" || true
+awk -F'\t' '$2 == "unit" && $3 !~ /^unit_(imp|gang)_/ {n++} END {print n + 0 " units that are not ours"}' "$O/spawns.tsv" || true
 grep -aE "SimulationException|Battle Disposed" "$O/Player.log" | sort | uniq -c || true

@@ -1,2 +1,5 @@
 out/
+build/
+plugin/obj/
+plugin/bin/
 __pycache__/
