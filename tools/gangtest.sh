@@ -20,6 +20,13 @@ done
 MAPS=$B/plugins/DoW4CustomMaps/maps
 trap 'rm -rf "$MAPS"/HiveCity_Manufactorum_Gang_*; leave_box' EXIT
 date '+sandbox ours %T'
+# Another session's faction plugin and its test settings (spawned units, slots) must not reach our fight: leave_box puts
+# them back from the same folder dow4-campaign uses.
+if [ ! -d "$ASIDE" ]; then
+  mkdir -p "$ASIDE"
+  [ ! -d "$B/plugins/DoW4Factions" ] || mv "$B/plugins/DoW4Factions" "$ASIDE/"
+  [ ! -f "$B/config/narfman0.dow4.factions.cfg" ] || mv "$B/config/narfman0.dow4.factions.cfg" "$ASIDE/"
+fi
 pgrep -u "$USER" -x steam >/dev/null || "$MODS/tools/steam-isolated.sh" start
 python3 "$HERE/tools/make_fight.py" "$FIGHT"
 ID=HiveCity_Manufactorum_Gang_$FIGHT
@@ -33,3 +40,5 @@ O=$HOME/dow4-test/runs/$NAME
 cp "$B/dumps/CustomMaps/custommaps.log" "$O/" || true
 grep -E "phase|result|groups:|finished" "$O/autoplay.log" | tail -40 || true
 grep -a "player_match_outcome" "$O/Player.log" | tail -1 | cut -c1-300 || true
+awk -F'\t' '$2 == "unit" && $3 !~ /^unit_imp_/ {n++} END {print n + 0 " units that are not ours"}' "$O/spawns.tsv" || true
+grep -aE "SimulationException|Battle Disposed" "$O/Player.log" | sort | uniq -c || true
