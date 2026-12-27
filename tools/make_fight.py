@@ -47,6 +47,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("name", choices=["onebody"])
     ap.add_argument("--out", type=Path, default=ROOT / "out")
+    ap.add_argument("--health", type=float, default=400, help="percent of a unit's normal health")
     args = ap.parse_args()
     geo = MapGeo(json.loads((DUMP / "battlefields" / f"{CANVAS}.json").read_text()))
     free, (cx, cy), sides = lines(geo)
@@ -66,7 +67,7 @@ def main():
     path = args.out / "onebody.spec.json"
     path.write_text(json.dumps(spec, indent=1))
     subprocess.run([sys.executable, str(CAMPAIGN / "tools" / "build_mission.py"), str(path), "--out", str(args.out)], check=True)
-    finish(args.out / spec["id"], sum(len(e["spawn"]) for e in spec["events"][0]["do"] if "spawn" in e))
+    finish(args.out / spec["id"], sum(len(e["spawn"]) for e in spec["events"][0]["do"] if "spawn" in e), (cx, cy), args.health)
 
 
 def walk(node):
@@ -78,8 +79,37 @@ def walk(node):
             yield from walk(v)
 
 
-def finish(pack, wanted):
-    singles = coloured = 0
+def toughen(plan, health):
+    """One second after the crews spawn: max health to that percentage, then healed to full."""
+    top = max((n["SUID"] for n in walk(plan) if isinstance(n.get("SUID"), int)), default=0) + 1000
+    for n in list(walk(plan)):
+        doing = n.get("Actions")
+        if not isinstance(doing, list):
+            continue
+        groups = sorted({g for a in doing if "SpawnUnitScriptingActionConfig" in a.get("$type", "")
+                         for g in a["ScriptGroupSUIDs"]})
+        if not groups:
+            continue
+        kind = "KingArt.BattleLib.BattlePlan.%sScriptingActionConfig, KingArt.BattleLib.Public"
+        actions = []
+        for g in groups:
+            actions.append({"$type": kind % "SetEntityMaxHealth", "SUID": top, "Enabled": True, "Source": 0,
+                            "ScriptGroupSUID": g, "HealthPercentage": float(health)})
+            actions.append({"$type": kind % "SetScriptGroupHealthPercent", "SUID": top + 1, "Enabled": True, "Source": 0,
+                            "ScriptGroupSUID": g, "HealtValueSource": 0, "GlobalVariableSUID": 0, "HealthPercentType": 1,
+                            "AssignmentType": 2, "HealthPercent": 100, "Range": {"X": 0, "Y": 100}})
+            top += 2
+        doing.append({"$type": kind % "ActionSequence", "SUID": top, "Enabled": True,
+                      "Steps": [{"Delay": 1, "Actions": actions}]})
+        for m in walk(plan):
+            if "NextSUID" in m:
+                m["NextSUID"] = max(m["NextSUID"], top + 1)
+        return len(groups)
+    return 0
+
+
+def finish(pack, wanted, centre, health):
+    singles = coloured = tough = cameras = 0
     for f in sorted(pack.rglob("*.json")):
         data = json.loads(f.read_text())
         hits = 0
@@ -92,10 +122,17 @@ def finish(pack, wanted):
                 n["Color"] = dict(zip("RGBA", (*COLOURS[n["BattleSlotId"]], 1.0)))
                 coloured += 1
                 hits += 1
+            if n.get("BattleSlotId") == 1 and "CameraStartPosition" in n:
+                n["CameraStartPosition"] = {"X": float(centre[0]), "Y": float(centre[1])}
+                cameras += 1
+                hits += 1
+        if f.name == "battleplan.json" and health != 100:
+            tough = toughen(data, health)
+            hits += tough
         if hits:
             f.write_text(json.dumps(data, indent=1))
-    print(f"{singles} single-model spawns (wanted {wanted}), {coloured} slot colours (wanted 2)")
-    if singles != wanted or coloured != 2:
+    print(f"{singles} single-model spawns (wanted {wanted}), {coloured} slot colours (wanted 2), {tough} crews at {health:g} % health, {cameras} camera")
+    if singles != wanted or coloured != 2 or cameras != 1 or (health != 100 and tough != 2):
         sys.exit("the compiled mission is not what was asked for")
 
 
