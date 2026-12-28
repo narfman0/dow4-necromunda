@@ -18,4 +18,7 @@ The campaign is saved with the game's own saves, in the folder `DoW4Gang`, with 
 
 Known limits: one battlefield, no saving during a battle, numbers balanced by simulation only.
 
+Known fault: during a fight the game can put a stock body in place of a fighter with a grenade launcher. Kills still count, but
+that fighter may lose the extra health from levels and armour until the fight is over.
+
 Not affiliated with or endorsed by Games Workshop, KING Art or Deep Silver. Holds no game files. Code: MIT.

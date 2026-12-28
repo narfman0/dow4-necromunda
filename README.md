@@ -10,7 +10,8 @@ and deaths carry from one fight to the next. Lead one of four gangs of our own m
 | The Quiet Meridian | high-tech shooters |
 | The Ninth Bell | tough all-rounders |
 
-**State: early tests, nothing to install yet.** The plan, with what has been seen in the game and what is still a guess, is
+**State: proof of concept.** Gang choice, hiring, gear, levels, fights and their aftermath work in the game, tested by script and not
+yet by hand. `tools/release.sh <version>` builds the zip. The plan, with what has been seen in the game and what is still a guess, is
 in [docs/plan.md](docs/plan.md).
 
 | Folder | What |
