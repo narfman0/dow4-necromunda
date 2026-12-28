@@ -36,7 +36,7 @@ if [ -n "${CAMPAIGN:-}" ]; then
   mkdir -p "$HERE/out"; cp "$ROSTER" "$HERE/out/roster.json"; ROSTER=$HERE/out/roster.json
   "$HERE/tools/core.sh" roster "$CAMPAIGN" "$ROSTER"
 fi
-python3 "$HERE/tools/make_fight.py" "$FIGHT" --roster "$ROSTER"
+python3 "$HERE/tools/make_fight.py" "$FIGHT" --roster "$ROSTER" ${AUTO:+--auto}
 ID=HiveCity_Manufactorum_Gang_$FIGHT
 mkdir -p "$MAPS"
 rm -rf "$G"

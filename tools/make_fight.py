@@ -48,6 +48,7 @@ def main():
     ap.add_argument("name", choices=["onebody", "roster"], help="roster: the fighters of data/roster.json, made by the plugin")
     ap.add_argument("--out", type=Path, default=ROOT / "out")
     ap.add_argument("--roster", type=Path, default=ROOT / "data" / "roster.json")
+    ap.add_argument("--auto", action="store_true", help="the crew attacks by itself as well")
     ap.add_argument("--health", type=float, default=100, help="percent, by script action: above 100 it did nothing in the game")
     args = ap.parse_args()
     geo = MapGeo(json.loads((DUMP / "battlefields" / f"{CANVAS}.json").read_text()))
@@ -59,6 +60,10 @@ def main():
         units = [[f["unit"] for f in crews[c]["fighters"]] for c in ("crew", "rivals")]
         if not all(1 <= len(u) <= 10 for u in units):
             sys.exit("each crew needs 1 to 10 fighters")
+    # A scripted attack order is given again and again and beats every order of the player (seen), so only the rivals get
+    # one: they come to where the crew starts. --auto sends the crew forward too, for runs with nobody at the keyboard.
+    home = [round(sum(v) / len(sides[0]), 1) for v in zip(*sides[0])]
+    orders = {"crew": {"attack": [cx, cy]} if args.auto else {}, "rivals": {"attack": [cx, cy] if args.auto else home}}
     spec = {
         "id": f"HiveCity_Manufactorum_Gang_{args.name}", "canvas": CANVAS, "title": "Gang test: one body each",
         "description": "Ten single fighters a side.", "clearSlots": [1, 2], "nudge": 10,
@@ -67,7 +72,7 @@ def main():
         "loseWhen": {"groupDead": "crew"},
         "events": [{"id": "start", "when": {"at": 2}, "do": [
             {"fog": False},
-            *({"spawn": [[u, x, y] for u, (x, y) in zip(units[k], sides[k])], "slot": k + 1, "group": g, "attack": [cx, cy]}
+            *({"spawn": [[u, x, y] for u, (x, y) in zip(units[k], sides[k])], "slot": k + 1, "group": g, **orders[g]}
               for k, g in enumerate(("crew", "rivals")))]}],
         "dialogs": {}}
     args.out.mkdir(parents=True, exist_ok=True)
