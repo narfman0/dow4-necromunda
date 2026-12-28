@@ -186,10 +186,35 @@ namespace DoW4Gang
             if (wait.Values.Any(q => q.Count > 0)) throw new Exception("more fighters than places");
         }
 
+        const string Rifle = "unit_imp_guardsman_lasgun_default";
+
+        /// <summary>The shipped unit by its name. Weapon squads are registered as "-max" and "-mild"; without any of them a
+        /// rifleman stands in, because a fight with a wrong gun is better than a battle without crews.</summary>
+        static UnitData Donor(string name)
+        {
+            foreach (var n in new[] { name, name + "-max", name + "-mild" })
+                if (UnitData.TryGetData(n, out var u) && u != null)
+                {
+                    if (n != name && Odd.Add(n)) Plugin.Note($"{name} is {n} here");
+                    return u;
+                }
+
+            if (Odd.Add(name))
+            {
+                var known = new List<string>();
+                foreach (var e in UnitData.AllEntries())
+                    if (e != null && e._identifier != null && e._identifier.Contains("imp_guardsman")) known.Add(e._identifier);
+                Plugin.L.LogWarning($"gang: NO UNIT {name}, a rifleman stands in; known: {string.Join(", ", known)}");
+            }
+
+            if (!UnitData.TryGetData(Rifle, out var plain)) throw new Exception("no unit " + Rifle);
+            return plain;
+        }
+
         static void Make(Fighter x)
         {
             var id = "unit_" + x.Id;
-            if (!UnitData.TryGetData(x.Donor, out var src)) throw new Exception("no unit " + x.Donor);
+            var src = Donor(x.Donor);
             var u = U.Instantiate(src);
             if (u.SimulationData.Pointer == src.SimulationData.Pointer) throw new Exception("shallow unit copy");
             u.name = u._identifier = id;
