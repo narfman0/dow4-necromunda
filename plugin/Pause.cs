@@ -12,8 +12,9 @@ using Vectrics;
 namespace DoW4Gang
 {
     /// <summary>
-    /// Pause and give orders. Uses the game's own single-player pause, which stops time without opening a menu; orders wait
-    /// in the game's command queue until time runs again. Only in gang fights.
+    /// Pause and give orders. The game's own pause refuses every order while it lasts (seen: selections answered with -1, an
+    /// empty command queue), so time is stopped here without telling the game: orders wait in its queue until time runs again.
+    /// Only in gang fights.
     /// </summary>
     internal static class Pause
     {
@@ -26,7 +27,8 @@ namespace DoW4Gang
         static float _next;
 
         static ITimeScaleManager Time0 => ServiceLocator.GetService<ITimeScaleManager>();
-        static bool Mine(ITimeScaleManager t) => (t.CurrentCauses & PauseCause.PauseFeature) == PauseCause.PauseFeature;
+        static bool _on;
+        static float _was = 1f;
 
         internal static void Bind(ConfigFile c)
         {
@@ -44,6 +46,7 @@ namespace DoW4Gang
 
         internal static void Reset(KingArt.GameLib.Game game)
         {
+            if (_on) Set(false, "another battle");
             Game = game;
             _begun = _failed = _fell = false;
             PauseTest.Reset();
@@ -54,10 +57,15 @@ namespace DoW4Gang
 
         internal static void Set(bool on, string why)
         {
-            var t = Time0;
-            if (on == Mine(t)) return;
-            if (on) t.Pause(PauseCause.PauseFeature);
-            else t.Resume(PauseCause.PauseFeature);
+            if (on == _on) return;
+            _on = on;
+            if (on)
+            {
+                if (Time.timeScale > 0f) _was = Time.timeScale;
+                Time.timeScale = 0f;
+            }
+            else if (!Time0.IsPaused) Time.timeScale = _was; // else the game's menu is open and starts time itself
+
             Show(on);
             Plugin.Note($"pause: {(on ? "on" : "off")} ({why})");
         }
@@ -70,11 +78,10 @@ namespace DoW4Gang
                 var k = Keyboard.current;
                 if (k != null && k[_key].wasPressedThisFrame)
                 {
-                    var t = Time0;
-                    if (Mine(t)) Set(false, "key");
-                    else if (!t.IsPaused) Set(true, "key"); // not over the menu or a film
+                    if (!Time0.IsPaused) Set(!_on, "key"); // not over the menu or a film
                 }
 
+                if (_on && Time.timeScale != 0f && !Time0.IsPaused) Time.timeScale = 0f; // closing the menu starts time again
                 PauseTest.Tick();
                 if (_fell)
                 {
@@ -176,6 +183,7 @@ namespace DoW4Gang
         static float _at;
 
         static int _asked;
+        static Row _control;
 
         /// <summary>Select one fighter the way a click does, by command; the number says later whether the battle took it.</summary>
         static void Take(int id) =>
@@ -217,31 +225,32 @@ namespace DoW4Gang
                 case 1:
                     var first = Pause.Crew();
                     if (first.Count == 0) return;
-                    // the control: one order without a pause
-                    Plugin.Note("pausetest: before: " + State(pick, first[0].id));
-                    Take(first[0].id);
-                    Pause.Game.Move(new Vector2D(-172, -118), Vector2D.Zero, -1, false);
+                    _step = 11; // the fight's script gives its own order at the start: let that pass
+                    _at = now + 5f;
+                    return;
+                case 11:
+                    var one = Pause.Crew();
+                    if (one.Count == 0) return;
+                    _control = new Row { Id = one[one.Count - 1].id, Who = one[one.Count - 1].who, From = Where(one[one.Count - 1].id) };
+                    _control.To = _control.From + new Vector2(-14, 0); // straight back, away from the rivals
+                    Take(_control.Id);
+                    Pause.Game.Move(new Vector2D(_control.To.x, _control.To.y), Vector2D.Zero, -1, false);
                     _step = 2;
-                    _at = now + 1.5f;
+                    _at = now + 4f;
                     return;
                 case 2:
-                    foreach (var (id, _) in Pause.Crew())
-                    {
-                        Plugin.Note("pausetest: control, no pause: " + State(pick, id));
-                        break;
-                    }
-
+                    Plugin.Note($"pausetest: control, no pause: {_control.Who.Name} had 14 m to go, {(_control.To - Where(_control.Id)).magnitude:0.0} m left{(_control.Who.Fell ? ", fell" : "")}; {State(pick, _control.Id)}");
                     Pause.Set(true, "test");
                     var i = 0;
                     foreach (var (id, who) in Pause.Crew())
                     {
-                        var r = new Row { Id = id, Who = who, From = Where(id), To = new Vector2(-172, -118 + 8 * i++) };
+                        var r = new Row { Id = id, Who = who, From = Where(id), To = Where(id) + new Vector2(-14, (i++ % 2 == 0 ? 6 : -6)) };
                         Rows.Add(r);
                         Take(id);
                         Pause.Game.Move(new Vector2D(r.To.x, r.To.y), Vector2D.Zero, -1, false);
                     }
 
-                    Plugin.Note($"pausetest: {Rows.Count} orders given in one pause");
+                    Plugin.Note($"pausetest: {Rows.Count} orders given in one pause; {(Rows.Count > 0 ? State(pick, Rows[0].Id) : "")}");
                     _step = 3;
                     _at = now + 6f;
                     return;
@@ -250,7 +259,7 @@ namespace DoW4Gang
                     if (Rows.Count > 0) Plugin.Note("pausetest: end of the pause: " + State(pick, Rows[0].Id));
                     Pause.Set(false, "test");
                     _step = 4;
-                    _at = now + 9f;
+                    _at = now + 5f;
                     return;
                 default:
                     int still = 0, went = 0, alive = 0;
