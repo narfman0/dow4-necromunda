@@ -19,5 +19,6 @@
  "dead": 10,
  "maxOut": 3,
  "scarHealth": 0.1,
- "minHealth": 0.4
+ "minHealth": 0.4,
+ "hireHealth": 240
 }

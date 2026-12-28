@@ -31,6 +31,8 @@ namespace Gang.Core
         public int MaxOut { get; set; }
         public double ScarHealth { get; set; }
         public double MinHealth { get; set; }
+        /// <summary>Hit points of somebody newly hired.</summary>
+        public double HireHealth { get; set; }
     }
 
     public sealed class Fighter
@@ -39,7 +41,7 @@ namespace Gang.Core
         public string Name { get; set; }
         /// <summary>The shipped unit whose body and weapon this fighter has.</summary>
         public string Unit { get; set; }
-        /// <summary>Multiple of that unit's health before levels and scars.</summary>
+        /// <summary>Hit points before levels and scars.</summary>
         public double BaseHealth { get; set; }
         public int Xp { get; set; }
         public int Kills { get; set; }
@@ -163,7 +165,7 @@ namespace Gang.Core
                 {
                     // the plugin finds fighters by gang_<crew>_<number>
                     Id = $"gang_{name}_{crew.Fighters.Count + 1:00}", Name = First[dice.Next(First.Length)] + " " + Last[dice.Next(Last.Length)],
-                    Unit = "unit_imp_guardsman_lasgun_default", BaseHealth = 4
+                    Unit = "unit_imp_guardsman_lasgun_default", BaseHealth = r.HireHealth
                 };
                 crew.Fighters.Add(f);
                 log.Add($"{name}: hires {f.Name}");
@@ -224,7 +226,7 @@ namespace Gang.Core
             {
                 plate = d.RootElement.GetProperty("crews").GetProperty(k.Key).GetProperty("plate").Clone(),
                 cloth = d.RootElement.GetProperty("crews").GetProperty(k.Key).GetProperty("cloth").Clone(),
-                fighters = c.Pick(k.Key, r).Select(f => new { id = f.Id, name = f.Name, unit = f.Unit, health = Math.Round(f.Health(r), 3) }).ToArray()
+                fighters = c.Pick(k.Key, r).Select(f => new { id = f.Id, name = f.Name, unit = f.Unit, health = Math.Round(f.Health(r)) }).ToArray()
             });
             return JsonSerializer.Serialize(new { crews }, Json);
         }

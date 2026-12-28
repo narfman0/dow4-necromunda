@@ -29,11 +29,18 @@ if [ ! -d "$ASIDE" ]; then
   [ ! -f "$B/config/narfman0.dow4.factions.cfg" ] || mv "$B/config/narfman0.dow4.factions.cfg" "$ASIDE/"
 fi
 pgrep -u "$USER" -x steam >/dev/null || "$MODS/tools/steam-isolated.sh" start
-python3 "$HERE/tools/make_fight.py" "$FIGHT"
+# CAMPAIGN=<file>: the crews come from that campaign and the result goes back into it, so runs are linked fights
+ROSTER=$HERE/data/roster.json
+if [ -n "${CAMPAIGN:-}" ]; then
+  [ -f "$CAMPAIGN" ] || "$HERE/tools/core.sh" new "$CAMPAIGN" "$ROSTER" "${SEED:-7}"
+  mkdir -p "$HERE/out"; cp "$ROSTER" "$HERE/out/roster.json"; ROSTER=$HERE/out/roster.json
+  "$HERE/tools/core.sh" roster "$CAMPAIGN" "$ROSTER"
+fi
+python3 "$HERE/tools/make_fight.py" "$FIGHT" --roster "$ROSTER"
 ID=HiveCity_Manufactorum_Gang_$FIGHT
 mkdir -p "$MAPS"
 rm -rf "$G"
-[ "$FIGHT" = onebody ] || { mkdir -p "$G"; cp "$HERE/build/DoW4Gang.dll" "$HERE/data/roster.json" "$G/"; }
+[ "$FIGHT" = onebody ] || { mkdir -p "$G"; cp "$HERE/build/DoW4Gang.dll" "$G/"; cp "$ROSTER" "$G/roster.json"; }
 cp "$MODS/build/CustomMaps/DoW4CustomMaps.dll" "$B/plugins/DoW4CustomMaps/"
 rsync -a --delete "$HERE/out/$ID/" "$MAPS/$ID/"
 read -r RES QUALITY <<< "${PICTURE:-1920x1080 medium}"
@@ -41,6 +48,7 @@ printf 'RES=%s\nQUALITY=%s\n' "$RES" "$QUALITY" > "$B/../../../picture"
 "$MODS/tools/boxrun.sh" "$NAME" "{\"scenario\":\"$ID\",\"seconds\":${3:-240},\"maxSeconds\":900,\"shotEvery\":${4:-8},\"untilFinished\":true,\"fast\":true,\"speed\":${SPEED:-1}}"
 O=$HOME/dow4-test/runs/$NAME
 [ ! -f "$G/result.json" ] || cp "$G/result.json" "$O/"
+[ -z "${CAMPAIGN:-}" ] || "$HERE/tools/core.sh" apply "$CAMPAIGN" "$O/result.json"
 grep -a "gang:" "$O/LogOutput.log" | cut -c1-260 || true
 cp "$B/dumps/CustomMaps/custommaps.log" "$O/" || true
 grep -E "phase|result|groups:|finished" "$O/autoplay.log" | tail -40 || true

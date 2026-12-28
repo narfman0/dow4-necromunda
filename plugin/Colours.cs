@@ -13,10 +13,12 @@ namespace DoW4Gang
     internal static class Colours
     {
         static readonly Dictionary<string, (Color plate, Color cloth)> Crews = new Dictionary<string, (Color, Color)>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Bodies to look after. The game swaps a body's meshes with the camera distance, so once is not enough.</summary>
+        static readonly Dictionary<int, (GameObject go, float until)> Bodies = new Dictionary<int, (GameObject, float)>();
+        static readonly Dictionary<string, Texture2D> Painted = new Dictionary<string, Texture2D>();
         static readonly Dictionary<string, Material> Made = new Dictionary<string, Material>();
-        static readonly Dictionary<int, (GameObject go, float until)> Waiting = new Dictionary<int, (GameObject, float)>();
-        static readonly HashSet<IntPtr> Own = new HashSet<IntPtr>();
-        static readonly Dictionary<int, List<(Renderer r, Material[] was)>> Dressed = new Dictionary<int, List<(Renderer, Material[])>>();
+        static readonly Dictionary<IntPtr, (string crew, Material from)> Own = new Dictionary<IntPtr, (string, Material)>();
+        static readonly Dictionary<int, (Renderer r, Material[] was)> Worn = new Dictionary<int, (Renderer, Material[])>();
         static readonly HashSet<string> Said = new HashSet<string>();
         static float _next;
 
@@ -28,90 +30,108 @@ namespace DoW4Gang
 
         public static void Ready(KingArt.Dow.Pool.ModelInstance __instance)
         {
+            if (!Fight.On) return;
             try
             {
-                if (__instance == null) return;
-                var t = __instance.transform;
-                if (t == null) return;
-                var go = t.gameObject;
-                // a body that comes back from the pool may belong to anybody now
-                Undress(go.GetInstanceID());
-                if (Fight.On) Waiting[go.GetInstanceID()] = (go, Time.realtimeSinceStartup + 20f);
+                var t = __instance == null ? null : __instance.transform;
+                if (t != null) Bodies[t.gameObject.GetInstanceID()] = (t.gameObject, Time.realtimeSinceStartup + 20f);
             }
             catch
             {
             }
         }
 
-        static void Undress(int id)
+        /// <summary>Before the next battle: pooled meshes get their own materials back, and what was made here goes.</summary>
+        internal static void Clear()
         {
-            if (!Dressed.TryGetValue(id, out var l)) return;
-            Dressed.Remove(id);
-            foreach (var (r, was) in l)
+            foreach (var (r, was) in Worn.Values)
                 if (r != null) r.sharedMaterials = was;
+            foreach (var m in Made.Values)
+                if (m != null) UnityEngine.Object.Destroy(m);
+            foreach (var t in Painted.Values)
+                if (t != null) UnityEngine.Object.Destroy(t);
+            Worn.Clear();
+            Made.Clear();
+            Painted.Clear();
+            Own.Clear();
+            Bodies.Clear();
+            Said.Clear();
         }
 
         public static void Tick()
         {
-            if (Waiting.Count == 0 || Time.realtimeSinceStartup < _next) return;
-            _next = Time.realtimeSinceStartup + 0.25f;
-            foreach (var kv in new List<KeyValuePair<int, (GameObject go, float until)>>(Waiting))
+            if (Bodies.Count == 0 || Time.realtimeSinceStartup < _next) return;
+            _next = Time.realtimeSinceStartup + 0.2f;
+            foreach (var kv in new List<KeyValuePair<int, (GameObject go, float until)>>(Bodies))
             {
                 try
                 {
-                    if (kv.Value.go == null || Time.realtimeSinceStartup > kv.Value.until || Dress(kv.Key, kv.Value.go)) Waiting.Remove(kv.Key);
+                    if (kv.Value.go == null || !Dress(kv.Value.go, kv.Value.until)) Bodies.Remove(kv.Key);
                 }
                 catch (Exception e)
                 {
-                    Waiting.Remove(kv.Key);
+                    Bodies.Remove(kv.Key);
                     if (Said.Add(e.Message)) Plugin.Note("colours: " + e);
                 }
             }
         }
 
-        /// <summary>True when there is nothing more to do for this body.</summary>
-        static bool Dress(int id, GameObject go)
+        /// <summary>False when this body needs no more looking after.</summary>
+        static bool Dress(GameObject go, float until)
         {
             var info = go.GetComponent<EntityInfoComponent>();
-            if (info == null) return true;
+            if (info == null) return false;
             var key = Fight.Key(info.Identifier);
-            if (key == null) return !string.IsNullOrEmpty(info.Identifier) && info.EntityId > 0;
-            if (!Fight.All.TryGetValue(key, out var x) || !Crews.TryGetValue(x.Crew, out var crew)) return true;
-            var l = new List<(Renderer, Material[])>();
+            if (key == null || !Fight.All.TryGetValue(key, out var x) || !Crews.TryGetValue(x.Crew, out var crew))
+                return Time.realtimeSinceStartup < until; // its name may still come
             foreach (var r in go.GetComponentsInChildren<Renderer>(true))
             {
                 var mats = r.sharedMaterials;
                 if (mats == null || mats.Length == 0) continue;
-                var now = new Material[mats.Length];
-                var any = false;
+                Material[] now = null;
                 for (var i = 0; i < mats.Length; i++)
                 {
-                    now[i] = mats[i];
-                    if (mats[i] == null || Own.Contains(mats[i].Pointer) || !mats[i].HasProperty("_BaseColorMap")) continue;
-                    var pic = mats[i].GetTexture("_BaseColorMap");
-                    if (pic == null || pic.width < 256) continue;
-                    var name = x.Crew + "|" + mats[i].GetInstanceID();
-                    if (!Made.TryGetValue(name, out var m) || m == null)
+                    var from = mats[i];
+                    if (from == null) continue;
+                    if (Own.TryGetValue(from.Pointer, out var own))
                     {
-                        m = new Material(mats[i]) { hideFlags = HideFlags.DontUnloadUnusedAsset };
-                        m.SetTexture("_BaseColorMap", Paint(pic, crew.plate, crew.cloth, x.Crew));
-                        Made[name] = m;
-                        Own.Add(m.Pointer);
+                        if (own.crew == x.Crew || own.from == null) continue;
+                        from = own.from; // a pooled mesh the other crew wore
                     }
 
+                    if (!from.HasProperty("_BaseColorMap")) continue;
+                    var pic = from.GetTexture("_BaseColorMap");
+                    if (pic == null || pic.width < 128) continue;
+                    var name = x.Crew + "|" + from.GetInstanceID();
+                    if (!Made.TryGetValue(name, out var m) || m == null)
+                    {
+                        var look = x.Crew + "|" + pic.name + "|" + pic.width;
+                        if (!Painted.TryGetValue(look, out var paint) || paint == null) Painted[look] = paint = Paint(pic, crew.plate, crew.cloth, x.Crew);
+                        m = new Material(from) { hideFlags = HideFlags.DontUnloadUnusedAsset };
+                        m.SetTexture("_BaseColorMap", paint);
+                        Made[name] = m;
+                        Own[m.Pointer] = (x.Crew, from);
+                    }
+
+                    now ??= Copy(mats);
                     now[i] = m;
-                    any = true;
                 }
 
-                if (!any) continue;
-                l.Add((r, mats));
+                if (now == null) continue;
+                var id = r.GetInstanceID();
+                if (!Worn.ContainsKey(id)) Worn[id] = (r, Copy(mats));
                 r.sharedMaterials = now;
+                if (Said.Add(x.Crew + r.name)) Plugin.Note($"colours: {x.Crew} wears {r.name}, first on {x.Name}");
             }
 
-            if (l.Count == 0) return false; // the renderers come a little after the body
-            Dressed[id] = l;
-            if (Said.Add(key)) Plugin.Note($"colours: {x.Name} dressed, {l.Count} renderers");
             return true;
+        }
+
+        static Material[] Copy(IReadOnlyList<Material> l)
+        {
+            var o = new Material[l.Count];
+            for (var i = 0; i < o.Length; i++) o[i] = l[i];
+            return o;
         }
 
         static Texture2D Paint(Texture t, Color plate, Color cloth, string crew)

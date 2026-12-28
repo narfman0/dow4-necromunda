@@ -16,61 +16,61 @@
      "id": "gang_crew_01",
      "name": "Marta Quill",
      "unit": "unit_imp_commander_default",
-     "health": 4.0
+     "health": 500
     },
     {
      "id": "gang_crew_02",
      "name": "Dob Harrow",
      "unit": "unit_imp_veteran_default",
-     "health": 4.0
+     "health": 400
     },
     {
      "id": "gang_crew_03",
      "name": "Senna Voss",
      "unit": "unit_imp_veteran_default",
-     "health": 4.0
+     "health": 400
     },
     {
      "id": "gang_crew_04",
      "name": "Tick",
      "unit": "unit_imp_guardsman_lasgun_default",
-     "health": 4.0
+     "health": 240
     },
     {
      "id": "gang_crew_05",
      "name": "Old Bram",
      "unit": "unit_imp_guardsman_lasgun_default",
-     "health": 4.0
+     "health": 240
     },
     {
      "id": "gang_crew_06",
      "name": "Jory Pike",
      "unit": "unit_imp_guardsman_lasgun_default",
-     "health": 4.0
+     "health": 240
     },
     {
      "id": "gang_crew_07",
      "name": "Lute",
      "unit": "unit_imp_guardsman_lasgun_default",
-     "health": 4.0
+     "health": 240
     },
     {
      "id": "gang_crew_08",
      "name": "Hanno Reck",
      "unit": "unit_imp_guardsman_lasgun_default",
-     "health": 4.0
+     "health": 240
     },
     {
      "id": "gang_crew_09",
      "name": "Wren",
      "unit": "unit_imp_guardsman_lasgun_default",
-     "health": 4.0
+     "health": 240
     },
     {
      "id": "gang_crew_10",
      "name": "Cass Ferro",
      "unit": "unit_imp_guardsman_lasgun_default",
-     "health": 4.0
+     "health": 240
     }
    ]
   },
@@ -90,61 +90,61 @@
      "id": "gang_rivals_01",
      "name": "Kell Drayman",
      "unit": "unit_imp_commander_default",
-     "health": 4.0
+     "health": 500
     },
     {
      "id": "gang_rivals_02",
      "name": "Osk Tarrant",
      "unit": "unit_imp_veteran_default",
-     "health": 4.0
+     "health": 400
     },
     {
      "id": "gang_rivals_03",
      "name": "Ivo Slate",
      "unit": "unit_imp_veteran_default",
-     "health": 4.0
+     "health": 400
     },
     {
      "id": "gang_rivals_04",
      "name": "Pim",
      "unit": "unit_imp_guardsman_lasgun_default",
-     "health": 4.0
+     "health": 240
     },
     {
      "id": "gang_rivals_05",
      "name": "Ruda Marsh",
      "unit": "unit_imp_guardsman_lasgun_default",
-     "health": 4.0
+     "health": 240
     },
     {
      "id": "gang_rivals_06",
      "name": "Fenn",
      "unit": "unit_imp_guardsman_lasgun_default",
-     "health": 4.0
+     "health": 240
     },
     {
      "id": "gang_rivals_07",
      "name": "Gault",
      "unit": "unit_imp_guardsman_lasgun_default",
-     "health": 4.0
+     "health": 240
     },
     {
      "id": "gang_rivals_08",
      "name": "Nils Corran",
      "unit": "unit_imp_guardsman_lasgun_default",
-     "health": 4.0
+     "health": 240
     },
     {
      "id": "gang_rivals_09",
      "name": "Sorrel",
      "unit": "unit_imp_guardsman_lasgun_default",
-     "health": 4.0
+     "health": 240
     },
     {
      "id": "gang_rivals_10",
      "name": "Big Ada",
      "unit": "unit_imp_guardsman_lasgun_default",
-     "health": 4.0
+     "health": 240
     }
    ]
   }

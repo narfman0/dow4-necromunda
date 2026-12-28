@@ -101,6 +101,7 @@ namespace DoW4Gang
             {
                 _scenario = __1?.Identifier;
                 if (__5 || _scenario == null || !_scenario.Contains("_Gang_")) return;
+                Colours.Clear();
                 All.Clear();
                 Odd.Clear();
                 using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Plugin.Home, "roster.json")));
@@ -165,14 +166,13 @@ namespace DoW4Gang
             Plugin.Note($"{x.Id} \"{x.Name}\" from {x.Donor}: {string.Join("; ", log)}; known to the game: {UnitData.TryGetData(id, out _)}");
         }
 
-        static string Scale(SkirmishOverrideCollection c, ref int hp, float by)
+        static string Scale(SkirmishOverrideCollection c, ref int hp, float want)
         {
             var was = hp;
-            hp = Math.Max(1, (int)Math.Round(hp * by));
+            hp = Math.Max(1, (int)Math.Round(want));
             if (c == null || !c.TryGetIntOverride("OVERRIDE_KEY_Health", out var o)) return $"health {was}->{hp}";
-            var to = Math.Max(1, (int)Math.Round(o * by));
-            c.SetIntOverride("OVERRIDE_KEY_Health", to);
-            return $"health {was}->{hp} (skirmish {o}->{to})";
+            c.SetIntOverride("OVERRIDE_KEY_Health", hp);
+            return $"health {was}->{hp} (skirmish {o}->{hp})";
         }
 
         public static void Removed(EntityRemovedMessage __0)

@@ -69,7 +69,7 @@ Rules: rules.json beside the program, or GANG_RULES=<file>";
             {
                 Console.WriteLine($"{name}: {crew.Money} money, {crew.Turf} districts, {crew.Fighters.Count(f => f.Dead)} dead");
                 foreach (var f in crew.Fighters.Where(f => !f.Dead))
-                    Console.WriteLine($"  {f.Name,-16} level {f.Level(r)}  kills {f.Kills,2}  scars {f.Scars}  health {f.Health(r):0.00}{(f.Out > 0 ? "  out for " + f.Out : "")}");
+                    Console.WriteLine($"  {f.Name,-16} level {f.Level(r)}  kills {f.Kills,2}  scars {f.Scars}  health {f.Health(r):0}{(f.Out > 0 ? "  out for " + f.Out : "")}");
             }
         }
 
