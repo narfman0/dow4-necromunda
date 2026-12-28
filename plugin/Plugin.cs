@@ -46,7 +46,7 @@ namespace DoW4Gang
 
             Hook(typeof(KingArt.GameLib.Game), "SetupBattle", typeof(Fight), pre: nameof(Fight.Setup));
             Hook(typeof(KingArt.BattleLib.Statistic.StatisticSystem), "OnEntityRemoved", typeof(Fight), post: nameof(Fight.Removed));
-            Hook(typeof(Assets.Code.Gameplay.GameResultService), "HandleGameFinished", typeof(Fight), pre: nameof(Fight.Finished));
+            Hook(typeof(Assets.Code.Gameplay.GameResultService), "NavigateToResult", typeof(Fight), pre: nameof(Fight.Finished)); // a hook on HandleGameFinished never fired
             Hook(typeof(KingArt.Localization.Internal.Text.LocalizationTextManager), "LocalizeString", typeof(Fight), post: nameof(Fight.Text));
             Hook(typeof(KingArt.Localization.Internal.Text.LocalizationTextManager), "HasKey", typeof(Fight), post: nameof(Fight.HasText));
             Hook(typeof(KingArt.Dow.Pool.ModelInstance), "OnRetrieveInstance", typeof(Colours), post: nameof(Colours.Ready));
@@ -199,21 +199,20 @@ namespace DoW4Gang
             }
         }
 
-        public static void Finished(GameFinishedMessage __0)
+        /// <summary>The result screen is coming: write down who fell. The winner is the crew that still has somebody.</summary>
+        public static void Finished()
         {
-            if (!On || __0 == null) return;
+            if (!On) return;
             try
             {
-                var teams = new List<int>();
-                var ids = __0.AffectedTeamIds;
-                for (var i = 0; ids != null && i < ids.Length; i++) teams.Add((int)ids[i]);
+                var up = All.Values.Where(f => !f.Fell).Select(f => f.Crew).Distinct().ToList();
                 var o = new
                 {
-                    scenario = _scenario, result = __0.GameFinishedResult.ToString(), teams,
+                    scenario = _scenario, winner = up.Count == 1 ? up[0] : null,
                     fighters = All.Values.Select(f => new { id = f.Id, name = f.Name, crew = f.Crew, fell = f.Fell, fellToSlot = f.Fell ? f.By : 0 }).ToArray()
                 };
                 File.WriteAllText(Path.Combine(Plugin.Home, "result.json"), JsonSerializer.Serialize(o, new JsonSerializerOptions { WriteIndented = true }));
-                Plugin.Note($"result written: {o.result}, {All.Values.Count(f => f.Fell)} of {All.Count} fell");
+                Plugin.Note($"result written: winner {o.winner ?? "nobody"}, {All.Values.Count(f => f.Fell)} of {All.Count} fell");
             }
             catch (Exception e)
             {
