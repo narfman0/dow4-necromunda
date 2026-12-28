@@ -189,7 +189,7 @@ namespace DoW4Gang
             if (_at > now) return;
             var pick = ServiceLocator.GetService<ISelectionManager>().TryCast<SelectionManager>();
             if (pick == null) return;
-            Vector2 Where(int id) => pick.SpatialService.TryGetPosition2D(id, out var v) ? v : new Vector2(float.NaN, float.NaN);
+            Vector2 Where(int id) => pick.SpatialService.TryGetPosition2D(id, out var v) ? new Vector2(v.x, -v.y) : new Vector2(float.NaN, float.NaN);
             switch (_step)
             {
                 case 1:
@@ -204,7 +204,7 @@ namespace DoW4Gang
                     {
                         var r = new Row { Id = id, Who = who, From = Where(id), To = new Vector2(-172, -118 + 8 * i++) };
                         Rows.Add(r);
-                        pick.SelectEntity(id, true);
+                        Pause.Game.Select(KingArt.BattleLib.Control.Commands.SelectMode.Replace, id, Pause.Game.LocalPlayerBattleSlotId);
                         Pause.Game.Move(new Vector2D(r.To.x, r.To.y), Vector2D.Zero, -1, false);
                     }
 

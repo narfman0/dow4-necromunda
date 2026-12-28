@@ -79,7 +79,10 @@ namespace DoW4Gang
         {
             var ui = ServiceLocator.GetService<KingArt.Ui.Public.Services.IUiStateMachine>();
             var id = ui?.CurrentStateId;
-            return !string.IsNullOrEmpty(id) && id != "SplashScreen" && !ui.InTransition && !ui.IsIngameState(id);
+            // the logos and the first loading are menus to the game as well: wait until it calls itself ready
+            return (id == "IIS" || id == "MainMenu") && !ui.InTransition
+                && ServiceLocator.GetService<KingArt.GameCore.ApplicationState.IApplicationStateHandler>().CurrentState == KingArt.GameCore.ApplicationState.ApplicationState.MainMenu
+                && ServiceLocator.GetService<KingArt.GameCore.ApplicationSequences.IApplicationSequenceService>().IsDone;
         }
 
         internal static void Open()
@@ -114,8 +117,11 @@ namespace DoW4Gang
             Plugin.Note("crew screen closed");
         }
 
+        internal static bool Shown => _root != null && _root.activeSelf;
+
         internal static bool Press(string name)
         {
+            if (!Shown) return false;
             if (name == "@perk") name = Buttons.Select(b => b.name).FirstOrDefault(n => n.StartsWith("perk ")) ?? name; // whichever is on offer
             foreach (var b in Buttons)
             {
@@ -330,7 +336,15 @@ namespace DoW4Gang
             if (_i < 0 || Time.realtimeSinceStartup < _at) return;
             if (_i == 0 && _at == 0f)
             {
-                if (!CrewScreen.InMenu()) return;
+                try
+                {
+                    if (!CrewScreen.InMenu()) return;
+                }
+                catch
+                {
+                    return; // the services come up one by one
+                }
+
                 _at = Time.realtimeSinceStartup + 6f; // let the title screen finish
                 return;
             }
@@ -346,6 +360,7 @@ namespace DoW4Gang
 
             var l = _do[_i++];
             if (l == "open") CrewScreen.Open();
+            else if (!CrewScreen.Shown) Plugin.Note($"screentest: {l}: THE SCREEN IS NOT OPEN");
             else if (l.StartsWith("shot ")) ScreenCapture.CaptureScreenshot(Path.Combine(Plugin.Home, l.Substring(5) + ".png"));
             else Plugin.Note($"screentest: {l}: {(CrewScreen.Press(l) ? "pressed" : "NO SUCH BUTTON")}");
         }
