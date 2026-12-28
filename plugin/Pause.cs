@@ -175,25 +175,30 @@ namespace DoW4Gang
         static int _step;
         static float _at;
 
-        static int _selects, _moves;
+        static int _asked;
 
-        /// <summary>Test only: does an order reach the battle? Called on the simulation's thread.</summary>
-        public static void SawSelect() => System.Threading.Interlocked.Increment(ref _selects);
-        public static void SawMove() => System.Threading.Interlocked.Increment(ref _moves);
+        /// <summary>Select one fighter the way a click does, by command; the number says later whether the battle took it.</summary>
+        static void Take(int id) =>
+            _asked = Pause.Game.Select(KingArt.BattleLib.Control.Commands.SelectMode.Replace, id, Pause.Game.LocalPlayerBattleSlotId);
 
+        /// <summary>Test only: how far an order got. Read from the battle's own books, no hooks into its commands.</summary>
         static string State(SelectionManager pick, int id)
         {
             var g = Pause.Game;
             var h = g.CommandHandler;
             var l = h?.TryCast<KingArt.GameLib.Control.LocalCommandHandler>();
             var order = pick.UnitService.TryGetCurrentOrder(id, out var o) ? o.ToString() : "unknown";
-            return $"order {order}; battle saw {_selects} selects, {_moves} moves; waiting {(l == null ? "?" : l._commandBuffer._commands.Count.ToString())}; "
+            var me = "no such operator";
+            var ps = KingArt.BattleLib.Battle.BattleParticipantSystem;
+            if (h != null && ps != null && ps.TryGetOperatorForSelection(h.LocalOperatorId, out var op) && op != null)
+                me = $"last request taken {op.Selection.LastProcessedRequestId}, has selected {op.Selection.MainSelection}, may select this one: {KingArt.BattleLib.Players.OperatorSelection.IsSelectable(id)}";
+            return $"unit {id}, order {order}; asked {_asked}, {me}; waiting {(l == null ? "?" : l._commandBuffer._commands.Count.ToString())}; "
                 + $"player {g.LocalPlayerId}, operator {h?.LocalOperatorId}, slot {(int)g.LocalPlayerBattleSlotId}, unit's slot {(int)pick.EntityService.GetBattleSlotId(id)}, tick {h?.Tick}";
         }
 
         internal static void Reset()
         {
-            _selects = _moves = 0;
+            _asked = 0;
             Rows.Clear();
             _step = File.Exists(Path.Combine(Plugin.Home, "pausetest")) ? 1 : 0;
             _at = 0;
@@ -214,7 +219,7 @@ namespace DoW4Gang
                     if (first.Count == 0) return;
                     // the control: one order without a pause
                     Plugin.Note("pausetest: before: " + State(pick, first[0].id));
-                    Pause.Game.Select(KingArt.BattleLib.Control.Commands.SelectMode.Replace, first[0].id, Pause.Game.LocalPlayerBattleSlotId);
+                    Take(first[0].id);
                     Pause.Game.Move(new Vector2D(-172, -118), Vector2D.Zero, -1, false);
                     _step = 2;
                     _at = now + 1.5f;
@@ -232,7 +237,7 @@ namespace DoW4Gang
                     {
                         var r = new Row { Id = id, Who = who, From = Where(id), To = new Vector2(-172, -118 + 8 * i++) };
                         Rows.Add(r);
-                        Pause.Game.Select(KingArt.BattleLib.Control.Commands.SelectMode.Replace, id, Pause.Game.LocalPlayerBattleSlotId);
+                        Take(id);
                         Pause.Game.Move(new Vector2D(r.To.x, r.To.y), Vector2D.Zero, -1, false);
                     }
 

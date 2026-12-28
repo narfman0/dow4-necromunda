@@ -69,12 +69,6 @@ namespace DoW4Gang
             if (tick != null) Hook(tick, "Update", typeof(Pause), post: nameof(Pause.Tick));
             if (tick != null) Hook(tick, "Update", typeof(CrewScreen), post: nameof(CrewScreen.Tick));
             else Note("no tick: crews keep the stock colours");
-            if (File.Exists(Path.Combine(Home, "pausetest")))
-            {
-                Hook(typeof(KingArt.BattleLib.Control.SelectCommandExecutor), "Execute", typeof(PauseTest), post: nameof(PauseTest.SawSelect));
-                Hook(typeof(KingArt.BattleLib.Control.MoveCommandExecutor), "Execute", typeof(PauseTest), post: nameof(PauseTest.SawMove));
-            }
-
             Note("armed");
         }
 
