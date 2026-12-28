@@ -92,6 +92,8 @@ namespace DoW4Gang
         static readonly Regex Ours = new Regex("gang_[a-z]+_[0-9]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         internal static readonly Dictionary<string, Fighter> All = new Dictionary<string, Fighter>(StringComparer.OrdinalIgnoreCase);
         static readonly HashSet<string> Odd = new HashSet<string>();
+        /// <summary>Unit entity -> weapon that killed its body, for bodies the game has put back under their stock name.</summary>
+        static readonly Dictionary<int, string> Shot = new Dictionary<int, string>();
         internal static bool On;
         static string _scenario, _ticket;
 
@@ -114,6 +116,7 @@ namespace DoW4Gang
                 Colours.Clear();
                 All.Clear();
                 Odd.Clear();
+                Shot.Clear();
                 using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Plugin.Home, "roster.json")));
                 _ticket = doc.RootElement.TryGetProperty("ticket", out var t) ? t.GetString() : null;
                 File.Delete(Path.Combine(Plugin.Home, "result.json")); // an old result must never pass for this fight's
@@ -302,10 +305,34 @@ namespace DoW4Gang
                 }
 
                 if (o != null && o.TryGetFloatOverride("OVERRIDE_KEY_BlastDamage", out var b)) o.SetFloatOverride("OVERRIDE_KEY_BlastDamage", b * x.Damage);
+                if (x.Damage != 1f && g.Projectile != null) g.Projectile = Shell(x, g.Projectile, log);
                 g.Register();
                 w.WeaponSharedData = g;
                 log.Add($"{from._identifier} damage {was:0.##}->{g.Damage:0.##}{over}");
             }
+        }
+
+        /// <summary>A grenade carries its own damage, the launcher has none. Register makes the explosion from these numbers.</summary>
+        static ProjectileData Shell(Fighter x, ProjectileData from, List<string> log)
+        {
+            var q = U.Instantiate(from);
+            var d = q.SimulationData;
+            if (d == null || from.SimulationData == null || d.Pointer == from.SimulationData.Pointer)
+            {
+                log.Add(from._identifier + ": shared numbers, not scaled");
+                return from;
+            }
+
+            q.name = q._identifier = $"prj_{x.Id}_{_weapon++}";
+            float hit = d._impactDamage, blast = d._blastDamage;
+            d._impactDamage = hit * x.Damage;
+            d._blastDamage = blast * x.Damage;
+            var o = d._skirmishOverrides;
+            foreach (var k in new[] { "OVERRIDE_KEY_ImpactDamage", "OVERRIDE_KEY_BlastDamage" })
+                if (o != null && o.TryGetFloatOverride(k, out var v)) o.SetFloatOverride(k, v * x.Damage);
+            q.Register();
+            log.Add($"{from._identifier} impact {hit:0.##}->{d._impactDamage:0.##} blast {blast:0.##}->{d._blastDamage:0.##}");
+            return q;
         }
 
         static string Scale(SkirmishOverrideCollection c, ref int hp, float want)
@@ -326,17 +353,32 @@ namespace DoW4Gang
                 var key = Key(id);
                 if (key == null || !All.TryGetValue(key, out var x))
                 {
+                    if (__0.RemovalType == EntityRemovalType.FatalDamage && Key(__0.AttackerWeaponIdentifierOnDeath) != null)
+                    {
+                        Shot[__0.TopEntityId] = __0.AttackerWeaponIdentifierOnDeath;
+                        Plugin.Note($"stock body '{id}' of unit #{__0.TopEntityId} fell to '{__0.AttackerWeaponIdentifierOnDeath}'");
+                    }
+
                     if (Odd.Count < 12 && Odd.Add(id ?? "(null)")) Plugin.Note($"removed, not a fighter: '{id}' {__0.EntityType} {__0.RemovalType}");
                     return;
                 }
 
-                if (x.Fell || __0.RemovalType != EntityRemovalType.FatalDamage) return;
+                if (__0.RemovalType != EntityRemovalType.FatalDamage)
+                {
+                    Plugin.Note($"{x.Name}: '{id}' {__0.EntityType} gone by {__0.RemovalType}");
+                    return;
+                }
+
+                if (x.Fell && x.Killer != null) return;
+                var again = x.Fell; // the unit's message can come before its body's
                 x.Fell = true;
                 x.By = (int)__0.AttackerBattleSlotId;
                 var gun = __0.AttackerWeaponIdentifierOnDeath;
+                if (Key(gun) == null && Shot.TryGetValue(__0.EntityId, out var seen)) gun = seen;
                 var by = Key(gun);
                 if (by != null && All.TryGetValue(by, out var k) && k.Crew != x.Crew) x.Killer = k.Id;
-                if (x.Crew == "crew") Pause.Fell();
+                if (again && x.Killer == null) return;
+                if (x.Crew == "crew" && !again) Pause.Fell();
                 Plugin.Note($"{x.Name} ({x.Crew}) fell to {(x.Killer == null ? "slot " + x.By : All[x.Killer].Name)} (weapon '{gun}'), read from '{id}' {__0.EntityType}");
             }
             catch (Exception e)
