@@ -89,7 +89,7 @@ namespace DoW4Gang
         internal static readonly Dictionary<string, Fighter> All = new Dictionary<string, Fighter>(StringComparer.OrdinalIgnoreCase);
         static readonly HashSet<string> Odd = new HashSet<string>();
         internal static bool On;
-        static string _scenario;
+        static string _scenario, _ticket;
 
         /// <summary>The fighter key inside any id made here (unit_gang_crew_01, md_gang_crew_01_1), else null.</summary>
         internal static string Key(string id)
@@ -99,7 +99,7 @@ namespace DoW4Gang
             return m.Success ? m.Value.ToLowerInvariant() : null;
         }
 
-        public static void Setup(KingArt.GameLib.Game __instance, KingArt.BattleLib.Config.ScenarioConfig __1, bool __5)
+        public static void Setup(KingArt.GameLib.Game __instance, KingArt.BattleLib.Config.ScenarioConfig __1, KingArt.BattleLib.Config.BattlePlanConfig __3, bool __5)
         {
             On = false;
             Pause.Reset(__instance);
@@ -111,6 +111,8 @@ namespace DoW4Gang
                 All.Clear();
                 Odd.Clear();
                 using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Plugin.Home, "roster.json")));
+                _ticket = doc.RootElement.TryGetProperty("ticket", out var t) ? t.GetString() : null;
+                File.Delete(Path.Combine(Plugin.Home, "result.json")); // an old result must never pass for this fight's
                 foreach (var crew in doc.RootElement.GetProperty("crews").EnumerateObject())
                 {
                     Colours.Set(crew.Name, crew.Value.GetProperty("plate"), crew.Value.GetProperty("cloth"));
@@ -128,6 +130,7 @@ namespace DoW4Gang
                     }
                 }
 
+                Seat(__3);
                 On = true;
                 Plugin.Note($"{All.Count} fighters ready for {_scenario}");
             }
@@ -135,6 +138,48 @@ namespace DoW4Gang
             {
                 Plugin.L.LogError("gang: the crews could not be made: " + e);
             }
+        }
+
+        static IntPtr _plan;
+        static readonly List<(Il2CppSystem.Collections.Generic.List<KingArt.BattleLib.BattlePlan.AbstractScriptingActionConfig> from, int at, KingArt.BattleLib.BattlePlan.AbstractScriptingActionConfig what)> Empty =
+            new List<(Il2CppSystem.Collections.Generic.List<KingArt.BattleLib.BattlePlan.AbstractScriptingActionConfig>, int, KingArt.BattleLib.BattlePlan.AbstractScriptingActionConfig)>();
+
+        /// <summary>The mission is built once with ten places a side. Today's fighters take them in order, places left over go.</summary>
+        static void Seat(KingArt.BattleLib.Config.BattlePlanConfig plan)
+        {
+            if (plan.Pointer == _plan)
+                for (var i = Empty.Count - 1; i >= 0; i--)
+                    Empty[i].from.Insert(Empty[i].at, Empty[i].what); // the same plan again: last fight's empty places come back, before the attack order
+            Empty.Clear();
+            _plan = plan.Pointer;
+            var wait = new Dictionary<int, Queue<Fighter>>
+            {
+                [1] = new Queue<Fighter>(All.Values.Where(f => f.Crew == "crew")), [2] = new Queue<Fighter>(All.Values.Where(f => f.Crew == "rivals"))
+            };
+            var seated = 0;
+            var triggers = plan.Data.Triggers;
+            for (var i = 0; i < triggers.Count; i++)
+            {
+                var list = triggers[i].Actions;
+                if (list == null) continue;
+                for (var k = 0; k < list.Count; k++)
+                {
+                    var spawn = list[k].TryCast<KingArt.BattleLib.BattlePlan.SpawnUnitScriptingActionConfig>();
+                    if (spawn == null || Key(spawn.UnitIdentifier) == null || !wait.TryGetValue((int)spawn.BattleSlotId, out var q)) continue;
+                    if (q.Count > 0)
+                    {
+                        spawn.UnitIdentifier = "unit_" + q.Dequeue().Id;
+                        seated++;
+                        continue;
+                    }
+
+                    Empty.Add((list, k, list[k]));
+                    list.RemoveAt(k--);
+                }
+            }
+
+            Plugin.Note($"{seated} places taken, {Empty.Count} left empty");
+            if (wait.Values.Any(q => q.Count > 0)) throw new Exception("more fighters than places");
         }
 
         static void Make(Fighter x)
@@ -146,6 +191,18 @@ namespace DoW4Gang
             u.name = u._identifier = id;
             u.SpawnlordTags?.Clear();
             var log = new List<string>();
+            // a weapon squad is one man with the weapon among riflemen: keep the one the unit is named after
+            var gun = x.Donor.Substring(x.Donor.LastIndexOf('_') + 1);
+            var armed = -1;
+            for (var i = 0; i < u.Models.Count; i++)
+                if (u.Models[i].Model._identifier.EndsWith("_" + gun, StringComparison.Ordinal)) armed = i;
+            if (armed >= 0 && u.Models.Count > 1)
+            {
+                log.Add($"only {u.Models[armed].Model._identifier} of {u.Models.Count} kinds");
+                for (var i = u.Models.Count - 1; i >= 0; i--)
+                    if (i != armed) u.Models.RemoveAt(i);
+            }
+
             for (var i = 0; i < u.Models.Count; i++)
             {
                 var m = U.Instantiate(u.Models[i].Model);
@@ -266,7 +323,7 @@ namespace DoW4Gang
                 var up = All.Values.Where(f => !f.Fell).Select(f => f.Crew).Distinct().ToList();
                 var o = new
                 {
-                    scenario = _scenario, winner = up.Count == 1 ? up[0] : null,
+                    scenario = _scenario, ticket = _ticket, winner = up.Count == 1 ? up[0] : null,
                     fighters = All.Values.Select(f => new { id = f.Id, name = f.Name, crew = f.Crew, fell = f.Fell, fellToSlot = f.Fell ? f.By : 0 }).ToArray()
                 };
                 File.WriteAllText(Path.Combine(Plugin.Home, "result.json"), JsonSerializer.Serialize(o, new JsonSerializerOptions { WriteIndented = true }));

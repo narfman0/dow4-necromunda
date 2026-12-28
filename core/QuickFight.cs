@@ -10,11 +10,11 @@ namespace Gang.Core
     /// </summary>
     public static class QuickFight
     {
-        public static Outcome Run(Campaign c, Rules r, int salt = 2)
+        public static Outcome Run(Campaign c, Rules r, int salt = 2, string a = null, string b = null)
         {
             var dice = c.Dice(salt);
             var o = new Outcome();
-            var sides = c.Crews.Keys.Select(k => (name: k, men: c.Pick(k, r))).ToArray();
+            var sides = (a == null ? c.Crews.Keys.Take(2) : new[] { a, b }).Select(k => (name: k, men: c.Pick(k, r))).ToArray();
             var hp = new Dictionary<string, double>();
             foreach (var f in sides.SelectMany(s => s.men))
             {
@@ -30,7 +30,7 @@ namespace Gang.Core
                 {
                     var targets = sides[1 - s].men.Where(f => hp[f.Id] > 0).ToList();
                     foreach (var f in sides[s].men.Where(f => hp[f.Id] > 0))
-                        if (dice.NextDouble() < 0.35) hits.Add((f, targets[dice.Next(targets.Count)], (30 + 60 * dice.NextDouble()) * f.Damage(r)));
+                        if (dice.NextDouble() < 0.35 * f.Speed(r)) hits.Add((f, targets[dice.Next(targets.Count)], (30 + 60 * dice.NextDouble()) * f.Damage(r)));
                 }
 
                 foreach (var (by, at, much) in hits)

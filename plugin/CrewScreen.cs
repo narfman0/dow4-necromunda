@@ -24,12 +24,18 @@ namespace DoW4Gang
         static GameObject _root, _page;
         static Campaign _c;
         static Rules _r;
-        static string _pick, _said = "";
+        static string _pick, _said = "", _mode = "crew", _tab = "perks";
+        static List<GangType> _gangs;
+        static List<string> _news = new List<string>();
         static Key _key = Key.F7;
         static bool _failed;
 
         static Color C(int r, int g, int b) => new Color(r / 255f, g / 255f, b / 255f);
-        static string Save => Path.Combine(Plugin.Home, "campaign.json");
+        const string Scenario = "HiveCity_Manufactorum_Gang_roster";
+        /// <summary>With the game's own saves, so that removing the mod does not remove the campaign. Tests keep theirs beside the DLL.</summary>
+        static string Folder => File.Exists(Path.Combine(Plugin.Home, "unattended")) ? Plugin.Home : Path.Combine(Application.persistentDataPath, "DoW4Gang");
+        static string Save => Path.Combine(Folder, "campaign.json");
+        static string Result => Path.Combine(Plugin.Home, "result.json");
 
         internal static void Bind(BepInEx.Configuration.ConfigFile c)
         {
@@ -48,6 +54,13 @@ namespace DoW4Gang
                 {
                     if (_root != null && _root.activeSelf) Close();
                     else if (InMenu()) Open();
+                }
+
+                if (_leave && !InMenu()) _leave = false;
+                if (_fought && !_leave && InMenu())
+                {
+                    _fought = false; // back from the fight: straight to what it cost
+                    Open();
                 }
 
                 if (_root == null || !_root.activeSelf) return;
@@ -75,6 +88,41 @@ namespace DoW4Gang
             }
         }
 
+        static bool _fought, _leave;
+
+        static void Go(string foe)
+        {
+            var roster = Files.Prepare(_c, foe, _r);
+            File.WriteAllText(Path.Combine(Plugin.Home, "roster.json"), roster);
+            Files.Save(_c, Save);
+            Close();
+            _fought = true;
+            _leave = true;
+            var args = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<Il2CppSystem.Object>(new Il2CppSystem.Object[] { (Il2CppSystem.String)Scenario });
+            ServiceLocator.GetService<KingArt.DebugCommands.Services.IDebugCommandsService>().ExecuteCommand("Start_Scenario", args);
+            Plugin.Note($"fight started against {_c.Crews[foe].Name}");
+        }
+
+        /// <summary>Takes a finished fight into the campaign, once.</summary>
+        static void Settle()
+        {
+            if (_c.Opponent == null || !File.Exists(Result)) return;
+            try
+            {
+                _news = Files.Apply(Save, Result, _gangs, _r);
+                _c = Files.Load(Save, _gangs);
+                _mode = "after";
+                Plugin.Note($"fight taken over, {_news.Count} lines of news");
+            }
+            catch (InvalidDataException e)
+            {
+                _said = "";
+                Plugin.Note("result not used: " + e.Message);
+            }
+
+            File.Delete(Result);
+        }
+
         internal static bool InMenu()
         {
             var ui = ServiceLocator.GetService<KingArt.Ui.Public.Services.IUiStateMachine>();
@@ -88,9 +136,16 @@ namespace DoW4Gang
         internal static void Open()
         {
             _r = Files.Rules(Path.Combine(Plugin.Home, "rules.json"));
-            if (!File.Exists(Save)) Files.Save(Files.Start(Path.Combine(Plugin.Home, "roster.json"), Environment.TickCount & 0xffff, _r), Save);
-            _c = Files.Load(Save);
-            _pick = _c.Crews[Me].Fighters.First(f => !f.Dead).Id;
+            _gangs = Files.Gangs(Path.Combine(Plugin.Home, "gangs.json"));
+            Directory.CreateDirectory(Folder);
+            _c = File.Exists(Save) ? Files.Load(Save, _gangs) : null;
+            _mode = _c == null ? "gangs" : "crew";
+            if (_c != null)
+            {
+                Settle();
+                _pick = _c.Crews[Me].Fighters.FirstOrDefault(f => !f.Dead)?.Id;
+            }
+
             _said = "";
             if (_root == null)
             {
@@ -186,7 +241,124 @@ namespace DoW4Gang
             if (can) Buttons.Add((name, r, act));
         }
 
-        static string Role(Man f) => f.Unit.Contains("commander") ? "Leader" : f.Unit.Contains("veteran") ? "Veteran" : "Ganger";
+        static string Role(Man f)
+        {
+            var t = _c.TypeOf(_c.Crews[Me]);
+            if (t == null || f.Role == "ganger") return f.Role == "leader" ? "Leader" : "Ganger";
+            return f.Role == "leader" ? t.Leader : t.Champions[f.Id[f.Id.Length - 1] % t.Champions.Count];
+        }
+
+        static Color Of(double[] c) => new Color((float)c[0], (float)c[1], (float)c[2]);
+
+        static void Turn(string mode)
+        {
+            _mode = mode;
+            _said = "";
+            Draw();
+        }
+
+        static void Head(string title, string right)
+        {
+            Box(60, 50, 10, 64, Rust);
+            Say(title, 90, 44, 900, 76, 54, Text0, bold: true);
+            Say(right, 960, 50, 900, 64, 28, Text0, right: true);
+        }
+
+        static void DrawGangs()
+        {
+            Head("CHOOSE YOUR GANG", "the other three become your rivals");
+            var x = 60f;
+            foreach (var g in _gangs.Take(4))
+            {
+                Box(x, 170, 435, 780, Panel);
+                Box(x, 170, 435, 90, Of(g.Plate));
+                Box(x, 260, 435, 22, Of(g.Cloth));
+                Say(g.Name, x + 24, 300, 390, 50, 34, Text0, bold: true);
+                Say(g.Style, x + 24, 350, 390, 34, 23, Rust);
+                Say(g.About, x + 24, 396, 390, 110, 22, Dim);
+                var y = 530f;
+                foreach (var (what, v) in new[] { ("Health", g.Health), ("Damage", g.Damage), ("Speed", g.Speed) })
+                {
+                    Say(what, x + 24, y, 140, 34, 22, Text0);
+                    Box(x + 160, y + 10, 180, 14, Off);
+                    Box(x + 160, y + 10, 180f * (float)Math.Min(1, Math.Max(0.05, (v - 0.7) / 0.6)), 14, Rust);
+                    Say($"{v * 100:0}", x + 350, y, 61, 34, 22, Text0, right: true);
+                    y += 44;
+                }
+
+                Say("Cheaper gear: " + string.Join(", ", g.Likes.Select(l => _r.Gear.First(k => k.Id == l).Name)), x + 24, y + 16, 390, 70, 21, Dim);
+                var id = g.Id;
+                Button("found " + id, "Lead them", x + 24, 866, 387, 62, true, () =>
+                {
+                    _c = Files.Found(_gangs, id, Environment.TickCount & 0xffff, _r);
+                    Files.Save(_c, Save);
+                    _pick = _c.Crews[Me].Fighters[0].Id;
+                    Turn("crew");
+                });
+                x += 455;
+            }
+        }
+
+        static void DrawFoes()
+        {
+            var ready = _c.Pick(Me, _r).Count;
+            Head("PICK A FIGHT", $"{ready} of yours are fit");
+            var x = 60f;
+            foreach (var (key, crew) in _c.Crews.Where(k => k.Key != Me))
+            {
+                var t = _c.TypeOf(crew);
+                var fit = _c.Pick(key, _r);
+                Box(x, 170, 586, 640, Panel);
+                Box(x, 170, 586, 70, Of(t.Plate));
+                Box(x, 240, 586, 18, Of(t.Cloth));
+                Say(crew.Name, x + 28, 280, 530, 50, 36, Text0, bold: true);
+                Say(t.Style, x + 28, 332, 530, 34, 24, Rust);
+                Say($"{fit.Count} fit to fight, average level {(fit.Count == 0 ? 0 : fit.Average(f => (double)f.Level(_r))):0.0}", x + 28, 400, 530, 36, 24, Text0);
+                Say($"{crew.Turf} districts", x + 28, 440, 530, 36, 24, Text0);
+                Say(crew.Turf > 0 ? "Win and one of them is yours." : "Nothing left to take, but it still pays.", x + 28, 490, 530, 36, 21, Dim);
+                Button("fight " + key, "Fight", x + 28, 720, 530, 62, ready > 0 && fit.Count > 0, () => Go(key));
+                x += 607;
+            }
+
+            Button("back", "Back to the crew", 60, 850, 400, 62, true, () => Turn("crew"));
+        }
+
+        static void DrawAfter()
+        {
+            Head("AFTER THE FIGHT", $"{_c.Crews[Me].Money} money     {_c.Crews[Me].Turf} districts");
+            Box(60, 150, 1800, 770, Panel);
+            var mine = _c.Crews[Me].Name;
+            var i = 0;
+            foreach (var l in _news.OrderByDescending(l => l.StartsWith(mine, StringComparison.Ordinal)).Take(36))
+            {
+                Say(l, 90 + 890 * (i / 18), 170 + 41 * (i % 18), 870, 38, 22, l.StartsWith(mine, StringComparison.Ordinal) ? Text0 : Dim);
+                i++;
+            }
+
+            if (_news.Count == 0) Say("Nobody was hurt and nothing changed hands.", 90, 170, 1600, 40, 24, Text0);
+            Button("on", "To the crew", 1460, 940, 400, 62, true, () => Turn("crew"));
+        }
+
+        static void DrawGear(Crew crew, Man sel)
+        {
+            var t = _c.TypeOf(crew);
+            var y = 236f;
+            foreach (var g in _r.Gear)
+            {
+                var on = sel.Loadout.TryGetValue(g.Slot, out var has) && has == g.Id;
+                var spare = crew.Stash.Count(x => x == g.Id);
+                var price = crew.Price(g, t, _r);
+                Box(1324, y, 512, 68, on ? Lit : Row);
+                Say(g.Name + (spare > 0 ? $"  ({spare} spare)" : ""), 1342, y + 4, 330, 34, 23, Text0, bold: true);
+                Say(g.Text, 1342, y + 36, 340, 28, 17, Dim);
+                var free = spare > 0 || g.Cost == 0;
+                if (on) Button("off " + g.Id, "Take off", 1690, y + 10, 132, 48, g.Cost > 0, () => Do(() => crew.Strip(sel, g.Slot), $"{g.Name} back in the stash"));
+                else
+                    Button("gear " + g.Id, free ? "Equip" : $"Buy {price}", 1690, y + 10, 132, 48, sel.CanCarry(g) && (free || crew.Money >= price),
+                        () => Do(() => (free || crew.Buy(g, t, _r)) && crew.Equip(sel, g), $"{sel.Name} takes the {g.Name.ToLowerInvariant()}"));
+                y += 74;
+            }
+        }
 
         static void Draw()
         {
@@ -204,12 +376,28 @@ namespace DoW4Gang
             all.sizeDelta = new Vector2(1920, 1080);
             Box(-1000, -200, 3920, 1500, Back);
 
+            if (_mode == "gangs") { DrawGangs(); return; }
+            if (_mode == "fight") { DrawFoes(); return; }
+            if (_mode == "after") { DrawAfter(); return; }
             var crew = _c.Crews[Me];
             var alive = crew.Fighters.Where(f => !f.Dead).ToList();
+            if (alive.Count == 0)
+            {
+                Head("NOBODY IS LEFT", $"{_c.Turn} fights");
+                Say($"{crew.Name} is gone. Their districts have new owners.", 90, 160, 1500, 50, 28, Dim);
+                Button("again", "Start again with a new gang", 90, 240, 520, 62, true, () =>
+                {
+                    File.Move(Save, Save + ".ended", true);
+                    _c = null;
+                    Turn("gangs");
+                });
+                return;
+            }
+
             var sel = alive.FirstOrDefault(f => f.Id == _pick) ?? alive[0];
 
             Box(60, 50, 10, 64, Rust);
-            Say("YOUR CREW", 90, 44, 700, 76, 54, Text0, bold: true);
+            Say((crew.Name ?? "Your crew").ToUpperInvariant(), 90, 44, 900, 76, 54, Text0, bold: true);
             Say($"{crew.Money} money     {crew.Turf} districts     fight {_c.Turn + 1}", 960, 50, 900, 64, 28, Text0, right: true);
 
             // who is in it
@@ -247,7 +435,7 @@ namespace DoW4Gang
 
             // the one picked
             Box(710, 150, 560, 850, Panel);
-            Box(734, 174, 96, 96, C(0x35, 0x5a, 0x8c));
+            Box(734, 174, 96, 96, _c.TypeOf(crew) == null ? C(0x35, 0x5a, 0x8c) : Of(_c.TypeOf(crew).Cloth));
             Say(string.Concat(sel.Name.Split(' ').Select(w => w[0])), 734, 174, 96, 96, 44, Text0, mid: true, bold: true);
             Say(sel.Name, 850, 170, 400, 56, 38, Text0, bold: true);
             Say($"{Role(sel)}, {sel.Kills} kills, {sel.Scars} scars", 850, 226, 400, 36, 22, Dim);
@@ -282,7 +470,27 @@ namespace DoW4Gang
             // perks
             Box(1300, 150, 560, 850, Panel);
             var offer = sel.Offer(_r);
-            y = 172;
+            foreach (var (id, name, at) in new[] { ("perks", "Perks", 1324f), ("gear", "Gear", 1584f) })
+            {
+                var r = Box(at, 168, 252, 52, _tab == id ? Lit : Row);
+                Say(name, at, 168, 252, 52, 23, _tab == id ? Text0 : Dim, mid: true, bold: true);
+                Buttons.Add(("tab " + id, r, () =>
+                {
+                    _tab = id;
+                    Draw();
+                }));
+            }
+
+            Button("go", "Pick a fight", 1160, 1012, 280, 50, _c.Pick(Me, _r).Count > 0, () => Turn("fight"));
+            Say(_said, 60, 1012, 1080, 44, 24, Good);
+            Say(_key + " closes", 1460, 1012, 400, 44, 22, Dim, right: true);
+            if (_tab == "gear")
+            {
+                DrawGear(crew, sel);
+                return;
+            }
+
+            y = 244;
             if (offer.Count > 0)
             {
                 Say("CHOOSE ONE PERK", 1324, y, 512, 36, 24, Rust, bold: true);
@@ -311,9 +519,6 @@ namespace DoW4Gang
             }
 
             if (sel.Perks.Count == 0) Say($"None yet. One at every {_r.PerkEvery} levels.", 1324, y, 512, 34, 21, Dim);
-
-            Say(_said, 60, 1012, 1200, 44, 24, Good);
-            Say(_key + " closes", 1460, 1012, 400, 44, 22, Dim, right: true);
         }
     }
 

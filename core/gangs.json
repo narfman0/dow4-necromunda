@@ -1,0 +1,198 @@
+[
+ {
+  "id": "marsh",
+  "name": "The Lantern Marsh",
+  "style": "Fast and toxic",
+  "about": "Sump foragers who sell light and poison from the flooded levels.",
+  "plate": [
+   0.58,
+   0.64,
+   0.12
+  ],
+  "cloth": [
+   0.13,
+   0.32,
+   0.27
+  ],
+  "health": 0.92,
+  "damage": 1.0,
+  "speed": 1.14,
+  "weapon": "burner",
+  "likes": [
+   "burner",
+   "launcher"
+  ],
+  "leader": "Reed Mother",
+  "champions": [
+   "Bogwalker",
+   "Wickhand"
+  ],
+  "first": [
+   "Sedge",
+   "Moth",
+   "Tansy",
+   "Eel",
+   "Brine",
+   "Fen",
+   "Willa",
+   "Newt",
+   "Rill",
+   "Damp Tom"
+  ],
+  "last": [
+   "Lowwater",
+   "Glim",
+   "Marrow",
+   "Tarn",
+   "Siltby",
+   "Wick"
+  ]
+ },
+ {
+  "id": "kiln",
+  "name": "Kiln Nine",
+  "style": "Big and brutal",
+  "about": "Stokers who walked out of the ninth furnace and kept the doors.",
+  "plate": [
+   0.86,
+   0.36,
+   0.07
+  ],
+  "cloth": [
+   0.17,
+   0.15,
+   0.14
+  ],
+  "health": 1.14,
+  "damage": 0.98,
+  "speed": 0.92,
+  "weapon": "rifle",
+  "likes": [
+   "cutter",
+   "plate"
+  ],
+  "leader": "Stoker Prime",
+  "champions": [
+   "Door Warden",
+   "Slag Captain"
+  ],
+  "first": [
+   "Cinder",
+   "Hod",
+   "Bellows",
+   "Marl",
+   "Greta",
+   "Anvil Jo",
+   "Ox",
+   "Tamp",
+   "Brazier",
+   "Clinker"
+  ],
+  "last": [
+   "Ninefold",
+   "Ashdown",
+   "Firebrick",
+   "Grate",
+   "Pourman",
+   "Scale"
+  ]
+ },
+ {
+  "id": "meridian",
+  "name": "The Quiet Meridian",
+  "style": "High-tech shooters",
+  "about": "Surveyors and clockmakers who map the hive and tell nobody.",
+  "plate": [
+   0.88,
+   0.9,
+   0.88
+  ],
+  "cloth": [
+   0.24,
+   0.19,
+   0.5
+  ],
+  "health": 0.93,
+  "damage": 1.12,
+  "speed": 1.0,
+  "weapon": "rifle",
+  "likes": [
+   "arc",
+   "sight"
+  ],
+  "leader": "First Surveyor",
+  "champions": [
+   "Timekeeper",
+   "Lensgrinder"
+  ],
+  "first": [
+   "Vernier",
+   "Isolde",
+   "Plumb",
+   "Azimuth",
+   "Corin",
+   "Theod",
+   "Sextia",
+   "Lath",
+   "Noon",
+   "Pivot"
+  ],
+  "last": [
+   "Halfdegree",
+   "Truenorth",
+   "Glasswright",
+   "Tolland",
+   "Escapement",
+   "Vane"
+  ]
+ },
+ {
+  "id": "bell",
+  "name": "The Ninth Bell",
+  "style": "Tough all-rounders",
+  "about": "The old night watch. The city stopped paying, they kept the rounds.",
+  "plate": [
+   0.46,
+   0.09,
+   0.12
+  ],
+  "cloth": [
+   0.82,
+   0.74,
+   0.58
+  ],
+  "health": 1.03,
+  "damage": 1.02,
+  "speed": 1.0,
+  "weapon": "rifle",
+  "likes": [
+   "launcher",
+   "vest"
+  ],
+  "leader": "Bell Captain",
+  "champions": [
+   "Night Sergeant",
+   "Gatekeeper"
+  ],
+  "first": [
+   "Marta",
+   "Dob",
+   "Senna",
+   "Tick",
+   "Bram",
+   "Jory",
+   "Lute",
+   "Hanno",
+   "Wren",
+   "Cass"
+  ],
+  "last": [
+   "Quill",
+   "Harrow",
+   "Voss",
+   "Pike",
+   "Reck",
+   "Ferro"
+  ]
+ }
+]

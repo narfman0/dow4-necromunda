@@ -13,12 +13,42 @@
  "paceSpeed": 0.05,
  "witsMoney": 4,
  "perks": [
-  {"id": "thick-hide", "name": "Thick Hide", "text": "15 % more health", "health": 0.15},
-  {"id": "steady-hands", "name": "Steady Hands", "text": "12 % more damage", "damage": 0.12},
-  {"id": "tunnel-runner", "name": "Tunnel Runner", "text": "12 % faster on foot", "speed": 0.12},
-  {"id": "light-fingers", "name": "Light Fingers", "text": "10 more money after every fight fought", "money": 10},
-  {"id": "hard-to-bury", "name": "Hard to Bury", "text": "a deadly fall leaves a scar instead, once", "survives": true},
-  {"id": "quick-study", "name": "Quick Study", "text": "one more experience per fight", "xp": 1}
+  {
+   "id": "thick-hide",
+   "name": "Thick Hide",
+   "text": "15 % more health",
+   "health": 0.15
+  },
+  {
+   "id": "steady-hands",
+   "name": "Steady Hands",
+   "text": "12 % more damage",
+   "damage": 0.12
+  },
+  {
+   "id": "tunnel-runner",
+   "name": "Tunnel Runner",
+   "text": "12 % faster on foot",
+   "speed": 0.12
+  },
+  {
+   "id": "light-fingers",
+   "name": "Light Fingers",
+   "text": "10 more money after every fight fought",
+   "money": 10
+  },
+  {
+   "id": "hard-to-bury",
+   "name": "Hard to Bury",
+   "text": "a deadly fall leaves a scar instead, once",
+   "survives": true
+  },
+  {
+   "id": "quick-study",
+   "name": "Quick Study",
+   "text": "one more experience per fight",
+   "xp": 1
+  }
  ],
  "winMoney": 80,
  "loseMoney": 35,
@@ -32,5 +62,97 @@
  "maxOut": 3,
  "scarHealth": 0.1,
  "minHealth": 0.4,
- "hireHealth": 240
+ "hireHealth": 240,
+ "startCrew": 8,
+ "underdogMoney": 20,
+ "likesDiscount": 0.25,
+ "leaderHealth": 500,
+ "championHealth": 400,
+ "gear": [
+  {
+   "id": "rifle",
+   "name": "Rifle",
+   "slot": "weapon",
+   "cost": 0,
+   "text": "Reliable at any range",
+   "unit": "unit_imp_guardsman_lasgun_default"
+  },
+  {
+   "id": "burner",
+   "name": "Burner",
+   "slot": "weapon",
+   "cost": 70,
+   "text": "Short range, sets groups alight",
+   "unit": "unit_imp_guardsman_flamer",
+   "damage": 0.1
+  },
+  {
+   "id": "launcher",
+   "name": "Grenade launcher",
+   "slot": "weapon",
+   "cost": 80,
+   "text": "Blast damage at long range",
+   "unit": "unit_imp_guardsman_grenadelauncher",
+   "damage": 0.1
+  },
+  {
+   "id": "cutter",
+   "name": "Heat cutter",
+   "slot": "weapon",
+   "cost": 100,
+   "text": "Very strong up close",
+   "unit": "unit_imp_guardsman_meltagun",
+   "damage": 0.15
+  },
+  {
+   "id": "arc",
+   "name": "Plasma gun",
+   "slot": "weapon",
+   "cost": 110,
+   "text": "Strong at long range",
+   "unit": "unit_imp_guardsman_plasmagun",
+   "damage": 0.18
+  },
+  {
+   "id": "vest",
+   "name": "Padded vest",
+   "slot": "armour",
+   "cost": 45,
+   "text": "15 % more health",
+   "health": 0.15
+  },
+  {
+   "id": "plate",
+   "name": "Furnace plate",
+   "slot": "armour",
+   "cost": 90,
+   "text": "35 % more health, 8 % slower",
+   "health": 0.35,
+   "speed": -0.08
+  },
+  {
+   "id": "sight",
+   "name": "Ground lens",
+   "slot": "extra",
+   "cost": 60,
+   "text": "10 % more damage",
+   "damage": 0.1
+  },
+  {
+   "id": "boots",
+   "name": "Rope boots",
+   "slot": "extra",
+   "cost": 50,
+   "text": "10 % faster on foot",
+   "speed": 0.1
+  },
+  {
+   "id": "kit",
+   "name": "Field kit",
+   "slot": "extra",
+   "cost": 65,
+   "text": "a wound costs one fight less",
+   "heals": 1
+  }
+ ]
 }

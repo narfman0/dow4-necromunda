@@ -1,7 +1,14 @@
 # Gang campaign for Dawn of War IV
 
 An unofficial, single-player fan mod in progress: a crew of named fighters, one unit each, whose wounds, experience, money
-and deaths carry from one fight to the next. House Orlock comes first, against a rival crew in other colours.
+and deaths carry from one fight to the next. Lead one of four gangs of our own making, the other three are your rivals:
+
+| Gang | Style |
+|---|---|
+| The Lantern Marsh | fast and toxic |
+| Kiln Nine | big and brutal |
+| The Quiet Meridian | high-tech shooters |
+| The Ninth Bell | tough all-rounders |
 
 **State: early tests, nothing to install yet.** The plan, with what has been seen in the game and what is still a guess, is
 in [docs/plan.md](docs/plan.md).

@@ -24,6 +24,7 @@
   <ItemGroup>
     <!-- the campaign rules, the same source the simulations run -->
     <Compile Include="../core/Campaign.cs" Link="Campaign.cs" />
+    <Compile Include="../core/QuickFight.cs" Link="QuickFight.cs" />
   </ItemGroup>
   <Target Name="ValidateRefDir" BeforeTargets="ResolveAssemblyReferences" Condition="'$(RefDir)' == ''">
     <Error Text="Set -p:RefDir=... to a folder holding the game's BepInEx core/ and interop/ folders." />

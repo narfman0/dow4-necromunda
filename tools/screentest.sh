@@ -26,7 +26,7 @@ if [ ! -d "$ASIDE" ]; then
 fi
 pgrep -u "$USER" -x steam >/dev/null || "$MODS/tools/steam-isolated.sh" start
 rm -rf "$G"; mkdir -p "$G"
-cp "$HERE/build/DoW4Gang.dll" "$HERE/data/roster.json" "$HERE/core/rules.json" "$G/"
+cp "$HERE/build/DoW4Gang.dll" "$HERE/data/roster.json" "$HERE/core/rules.json" "$HERE/core/gangs.json" "$G/"
 cp "$HERE/tools/screentest.txt" "$G/screentest"; touch "$G/unattended"
 [ -z "${2:-}" ] || cp "$2" "$G/campaign.json"
 printf 'RES=1920x1080\nQUALITY=medium\n' > "$B/../../../picture"

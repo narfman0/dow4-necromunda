@@ -17,6 +17,10 @@ gang perk <campaign.json> <fighter id> [perk id]    see the two on offer, or tak
 gang play <campaign.json> [turns]                  play turns with the quick stand-in fight
 gang balance <roster.json> [campaigns] [turns]     many campaigns, averages
 gang test <roster.json>                            check the rules
+gang found <campaign.json> <gang id> [seed]        start a campaign with one of the four gangs
+gang fight <campaign.json> <opponent> <roster.json>   write the next fight
+gang settle <campaign.json> <result.json>          take over that fight, once
+gang league <campaigns> [turns]                    all four gangs against each other
 Rules: rules.json beside the program, or GANG_RULES=<file>";
 
         static int Main(string[] a)
@@ -24,6 +28,7 @@ Rules: rules.json beside the program, or GANG_RULES=<file>";
             try
             {
                 var rules = Files.Rules(Environment.GetEnvironmentVariable("GANG_RULES") ?? Path.Combine(AppContext.BaseDirectory, "rules.json"));
+                var gangs = Files.Gangs(Path.Combine(AppContext.BaseDirectory, "gangs.json"));
                 int N(int i, int d) => a.Length > i ? int.Parse(a[i]) : d;
                 switch (a.Length > 1 ? a[0] : "")
                 {
@@ -41,7 +46,20 @@ Rules: rules.json beside the program, or GANG_RULES=<file>";
                         return 0;
                     case "play": return Turn(a[1], rules, N(2, 1), c => QuickFight.Run(c, rules));
                     case "balance": Balance(a[1], rules, N(2, 1000), N(3, 12)); return 0;
-                    case "test": return Tests.Run(a[1], rules);
+                    case "test": return Tests.Run(a[1], rules) | Tests.Gangs(gangs, rules);
+                    case "found" when a.Length > 2:
+                        if (File.Exists(a[1])) throw new IOException(a[1] + " exists already");
+                        Files.Save(Files.Found(gangs, a[2], N(3, 1), rules), a[1]);
+                        return 0;
+                    case "fight" when a.Length > 3:
+                        var next = Files.Load(a[1], gangs);
+                        File.WriteAllText(a[3], Files.Prepare(next, a[2], rules));
+                        Files.Save(next, a[1]);
+                        return 0;
+                    case "settle" when a.Length > 2:
+                        foreach (var l in Files.Apply(a[1], a[2], gangs, rules)) Console.WriteLine(l);
+                        return 0;
+                    case "league": League(gangs, rules, N(1, 500), N(2, 12)); return 0;
                     default: Console.WriteLine(Help); return 2;
                 }
             }
@@ -91,6 +109,36 @@ Rules: rules.json beside the program, or GANG_RULES=<file>";
             }
         }
 
+        /// <summary>Everybody played by the computer; every turn two pairs, drawn anew.</summary>
+        static void League(List<GangType> gangs, Rules r, int campaigns, int turns)
+        {
+            var clock = Stopwatch.StartNew();
+            var won = gangs.ToDictionary(g => g.Id, _ => 0);
+            var fought = gangs.ToDictionary(g => g.Id, _ => 0);
+            double dead = 0, level = 0, swept = 0;
+            for (var i = 0; i < campaigns; i++)
+            {
+                var c = Files.Found(gangs, gangs[i % gangs.Count].Id, i, r);
+                for (var t = 0; t < turns; t++)
+                {
+                    var dice = c.Dice(9);
+                    var k = c.Crews.Keys.OrderBy(_ => dice.Next()).ToList();
+                    var all = new[] { QuickFight.Run(c, r, 2, k[0], k[1]), QuickFight.Run(c, r, 3, k[2], k[3]) };
+                    foreach (var x in k) fought[c.Crews[x].Gang]++;
+                    foreach (var o in all.Where(o => o.Winner != null)) won[c.Crews[o.Winner].Gang]++;
+                    c.Settle(all, r);
+                }
+
+                dead += c.Crews.Values.Average(x => x.Fighters.Count(f => f.Dead));
+                level += c.Crews.Values.Average(x => x.Fighters.Where(f => !f.Dead).Average(f => (double)f.Level(r)));
+                if (c.Crews.Values.Any(x => x.Turf >= 11)) swept++;
+            }
+
+            Console.WriteLine($"{campaigns} campaigns of {turns} turns in {clock.ElapsedMilliseconds} ms (stand-in fight: no map, range or cover)");
+            foreach (var g in gangs) Console.WriteLine($"  {g.Name,-20} wins {100.0 * won[g.Id] / fought[g.Id]:0.0} %");
+            Console.WriteLine($"  dead per gang {dead / campaigns:0.0}, average level {level / campaigns:0.0}, one gang holds nearly everything in {100 * swept / campaigns:0} %");
+        }
+
         static void Balance(string roster, Rules r, int campaigns, int turns)
         {
             var clock = Stopwatch.StartNew();
@@ -130,6 +178,88 @@ Rules: rules.json beside the program, or GANG_RULES=<file>";
 
     static class Tests
     {
+        internal static int Gangs(List<GangType> gangs, Rules r)
+        {
+            int bad = 0, n = 0;
+            void Check(string what, bool ok)
+            {
+                n++;
+                if (ok) return;
+                bad++;
+                Console.WriteLine("FAILED: " + what);
+            }
+
+            Check("four gangs with ids the plugin can read", gangs.Count >= 4 && gangs.All(g => System.Text.RegularExpressions.Regex.IsMatch(g.Id, "^[a-z]+$")));
+            Check("their weapons and likes exist", gangs.All(g => g.Likes.Append(g.Weapon).All(x => r.Gear.Any(y => y.Id == x))));
+            var c = Files.Found(gangs, "bell", 3, r);
+            var me = c.Crews[Files.Player];
+            var type = c.TypeOf(me);
+            Check("one leader, two champions, the rest gangers", c.Crews.Values.All(x => x.Fighters.Count == r.StartCrew && x.Fighters.Count(f => f.Role == "leader") == 1 && x.Fighters.Count(f => f.Role == "champion") == 2));
+            Check("nobody shares a name in a gang", c.Crews.Values.All(x => x.Fighters.Select(f => f.Name).Distinct().Count() == x.Fighters.Count));
+
+            Gear G(string id) => r.Gear.First(g => g.Id == id);
+            var man = me.Fighters.Last();
+            me.Money = 1000;
+            Check("gear a gang likes is cheaper", me.Price(G("launcher"), type, r) < G("launcher").Cost && me.Price(G("arc"), type, r) == G("arc").Cost);
+            Check("nothing is carried that was not bought", !me.Equip(man, G("arc")));
+            var body = man.Body(r);
+            Check("buying and equipping", me.Buy(G("arc"), type, r) && me.Money == 1000 - G("arc").Cost && me.Equip(man, G("arc")) && me.Stash.Count == 0);
+            Check("the weapon changes the body and the damage", man.Body(r) != body && man.Damage(r) > man.BaseDamage);
+            Check("a rifle is always there and the old gun goes to the stash", me.Equip(man, G("rifle")) && me.Stash.SequenceEqual(new[] { "arc" }));
+            Check("the leader keeps his own weapon", !me.Equip(me.Fighters[0], G("arc")) && me.Stash.Count == 1);
+            var health = me.Fighters[0].Health(r);
+            Check("but wears armour", me.Buy(G("plate"), type, r) && me.Equip(me.Fighters[0], G("plate")) && me.Fighters[0].Health(r) > health && me.Fighters[0].Speed(r) < me.Fighters[0].BaseSpeed);
+            Check("taking it off", me.Strip(me.Fighters[0], "armour") && !me.Strip(me.Fighters[0], "armour") && me.Stash.Count == 2);
+            me.Money = 0;
+            Check("no money, no gear", !me.Buy(G("vest"), type, r));
+
+            // a whole turn through files, as the game does it
+            var dir = Path.Combine(Path.GetTempPath(), "gang-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string save = Path.Combine(dir, "c.json"), res = Path.Combine(dir, "r.json");
+                string Refused(Action a)
+                {
+                    try { a(); return null; }
+                    catch (InvalidDataException e) { return e.Message; }
+                }
+
+                for (var turn = 0; turn < 8; turn++)
+                {
+                    var foe = c.Crews.Keys.Skip(1 + turn % 3).First();
+                    using var roster = System.Text.Json.JsonDocument.Parse(Files.Prepare(c, foe, r));
+                    Files.Save(c, save);
+                    var ticket = roster.RootElement.GetProperty("ticket").GetString();
+                    var men = roster.RootElement.GetProperty("crews").EnumerateObject().SelectMany(s => s.Value.GetProperty("fighters").EnumerateArray()
+                        .Select(f => $"{{\"id\":\"{f.GetProperty("id").GetString()}\",\"crew\":\"{s.Name}\",\"fell\":{(s.Name == "rivals" ? "true" : "false")}}}"));
+                    var text = "{\"fighters\":[" + string.Join(",", men) + "],\"ticket\":\"";
+                    File.WriteAllText(res, text + "1-1-nobody\"}");
+                    if (turn == 0) Check("a strange result is refused", Refused(() => Files.Apply(save, res, gangs, r)) != null);
+                    File.WriteAllText(res, text + ticket + "\"}");
+                    int mine = c.Crews[Files.Player].Turf, theirs = c.Crews[foe].Turf;
+                    Files.Apply(save, res, gangs, r);
+                    c = Files.Load(save, gangs);
+                    if (turn == 0)
+                    {
+                        Check("the win counts for the player against that gang", c.Turn == 1 && c.Crews[Files.Player].Turf == mine + 1);
+                        Check("all districts are still there", c.Crews.Values.Sum(x => x.Turf) == 12);
+                        Check("the same result twice is refused", Refused(() => Files.Apply(save, res, gangs, r)) != null && Files.Load(save).Turn == 1);
+                        Check("the save before the fight is kept", Files.Load(save + ".turn000").Turn == 0);
+                    }
+                }
+
+                Check("five old saves are kept", Directory.GetFiles(dir, "c.json.turn*").Length == 5);
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+
+            Console.WriteLine(bad == 0 ? $"gangs: all {n} checks passed" : $"gangs: {bad} of {n} checks failed");
+            return bad == 0 ? 0 : 1;
+        }
+
         internal static int Run(string roster, Rules r)
         {
             int bad = 0, n = 0;

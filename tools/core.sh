@@ -8,5 +8,5 @@ O=$ROOT/build/core
 if [ ! -f "$O/gang.dll" ] || [ -n "$(find "$ROOT/core" -maxdepth 1 -type f -newer "$O/gang.dll")" ]; then
   dotnet build "$ROOT/core" -c Release -o "$O" -v q -nologo >&2; touch "$O/gang.dll"
 fi
-cp "$ROOT/core/rules.json" "$O/"
+cp "$ROOT/core/rules.json" "$ROOT/core/gangs.json" "$O/"
 exec dotnet "$O/gang.dll" "$@"

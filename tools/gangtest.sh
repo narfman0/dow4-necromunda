@@ -40,7 +40,7 @@ python3 "$HERE/tools/make_fight.py" "$FIGHT" --roster "$ROSTER" ${AUTO:+--auto}
 ID=HiveCity_Manufactorum_Gang_$FIGHT
 mkdir -p "$MAPS"
 rm -rf "$G"
-[ "$FIGHT" = onebody ] || { mkdir -p "$G"; cp "$HERE/build/DoW4Gang.dll" "$G/"; cp "$ROSTER" "$G/roster.json"; touch "$G/unattended"; [ -z "${PAUSETEST:-}" ] || touch "$G/pausetest"; }
+[ "$FIGHT" = onebody ] || { mkdir -p "$G"; cp "$HERE/build/DoW4Gang.dll" "$G/"; cp "${GANGROSTER:-$ROSTER}" "$G/roster.json"; touch "$G/unattended"; [ -z "${PAUSETEST:-}" ] || touch "$G/pausetest"; }
 cp "$MODS/build/CustomMaps/DoW4CustomMaps.dll" "$B/plugins/DoW4CustomMaps/"
 rsync -a --delete "$HERE/out/$ID/" "$MAPS/$ID/"
 read -r RES QUALITY <<< "${PICTURE:-1920x1080 medium}"
