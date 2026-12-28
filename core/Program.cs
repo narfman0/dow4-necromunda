@@ -12,6 +12,8 @@ namespace Gang.Core
 gang show <campaign.json>                          who is in it
 gang roster <campaign.json> <roster.json>          write the next fight's roster (keeps the file's colours)
 gang apply <campaign.json> <result.json>           take over a fight played in the game
+gang train <campaign.json> <fighter id> <stat>       spend a point: grit, aim, pace or wits
+gang perk <campaign.json> <fighter id> [perk id]    see the two on offer, or take one
 gang play <campaign.json> [turns]                  play turns with the quick stand-in fight
 gang balance <roster.json> [campaigns] [turns]     many campaigns, averages
 gang test <roster.json>                            check the rules
@@ -31,7 +33,12 @@ Rules: rules.json beside the program, or GANG_RULES=<file>";
                         return 0;
                     case "show": Show(Files.Load(a[1]), rules); return 0;
                     case "roster" when a.Length > 2: File.WriteAllText(a[2], Files.Roster(Files.Load(a[1]), rules, a[2])); return 0;
-                    case "apply" when a.Length > 2: return Turn(a[1], rules, 1, _ => Files.Result(a[2]));
+                    case "apply" when a.Length > 2: return Turn(a[1], rules, 1, _ => Files.Result(a[2]), "crew");
+                    case "train" when a.Length > 3: return Change(a[1], a[2], f => f.Train(a[3], rules), "no point to spend there");
+                    case "perk" when a.Length > 3: return Change(a[1], a[2], f => f.Learn(a[3], rules), "that perk is not on offer");
+                    case "perk" when a.Length > 2:
+                        foreach (var p in Find(Files.Load(a[1]), a[2]).Offer(rules)) Console.WriteLine($"{p.Id,-14} {p.Name}: {p.Text}");
+                        return 0;
                     case "play": return Turn(a[1], rules, N(2, 1), c => QuickFight.Run(c, rules));
                     case "balance": Balance(a[1], rules, N(2, 1000), N(3, 12)); return 0;
                     case "test": return Tests.Run(a[1], rules);
@@ -45,7 +52,18 @@ Rules: rules.json beside the program, or GANG_RULES=<file>";
             }
         }
 
-        static int Turn(string path, Rules r, int turns, Func<Campaign, Outcome> fight)
+        static Fighter Find(Campaign c, string id) =>
+            c.Crews.Values.SelectMany(x => x.Fighters).FirstOrDefault(f => f.Id == id) ?? throw new InvalidDataException("no fighter " + id);
+
+        static int Change(string path, string id, Func<Fighter, bool> how, string no)
+        {
+            var c = Files.Load(path);
+            if (!how(Find(c, id))) throw new InvalidDataException(no);
+            Files.Save(c, path);
+            return 0;
+        }
+
+        static int Turn(string path, Rules r, int turns, Func<Campaign, Outcome> fight, string player = null)
         {
             var c = Files.Load(path);
             for (var i = 0; i < turns; i++)
@@ -55,7 +73,7 @@ Rules: rules.json beside the program, or GANG_RULES=<file>";
                 var odd = o.Fought.Where(id => !known.Contains(id)).ToList();
                 if (odd.Count > 0) throw new InvalidDataException("this result is not from this turn: " + string.Join(", ", odd));
                 Console.WriteLine($"turn {c.Turn + 1}: {o.Winner ?? "nobody"} wins, {o.Fell.Count} of {o.Fought.Count} fell");
-                foreach (var l in c.Settle(o, r)) Console.WriteLine("  " + l);
+                foreach (var l in c.Settle(o, r, player)) Console.WriteLine("  " + l);
             }
 
             Files.Save(c, path);
@@ -69,7 +87,7 @@ Rules: rules.json beside the program, or GANG_RULES=<file>";
             {
                 Console.WriteLine($"{name}: {crew.Money} money, {crew.Turf} districts, {crew.Fighters.Count(f => f.Dead)} dead");
                 foreach (var f in crew.Fighters.Where(f => !f.Dead))
-                    Console.WriteLine($"  {f.Name,-16} level {f.Level(r)}  kills {f.Kills,2}  scars {f.Scars}  health {f.Health(r):0}{(f.Out > 0 ? "  out for " + f.Out : "")}");
+                    Console.WriteLine($"  {f.Name,-16} level {f.Level(r)}  kills {f.Kills,2}  scars {f.Scars}  health {f.Health(r):0}  grit {f.Grit} aim {f.Aim} pace {f.Pace} wits {f.Wits}{string.Concat(f.Has(r).Select(p => "  " + p.Name))}{(f.Points(r) > 0 ? $"  {f.Points(r)} to spend" : "")}{(f.Offer(r).Count > 0 ? "  perk to choose" : "")}{(f.Out > 0 ? "  out for " + f.Out : "")}");
             }
         }
 
@@ -150,6 +168,22 @@ Rules: rules.json beside the program, or GANG_RULES=<file>";
             Check("the winner is paid", c.Crews[a].Money == money + r.WinMoney + turf * r.TurfMoney);
             Check("experience for the fight, the kills and the win", ace.Xp == r.XpFight + 3 * r.XpKill + r.XpWin);
             Check("nobody who stood is hurt", c.Crews.Values.SelectMany(x => x.Fighters).All(f => f.Ready && f.Scars == 0));
+
+            // levels: a point each, a perk every second one, both spent once
+            var up = c.Crews[b].Fighters[0];
+            up.Xp = 2 * r.XpPerLevel;
+            Check("two levels give two points and a perk", up.Points(r) == 2 && up.PerksDue(r) == 1);
+            double health = up.Health(r), damage = up.Damage(r);
+            Check("training works", up.Train("grit", r) && up.Train("aim", r) && up.Health(r) > health && up.Damage(r) > damage);
+            Check("a point is spent once", !up.Train("aim", r));
+            Check("no such stat", !up.Train("luck", r));
+            var offer = up.Offer(r).Select(p => p.Id).ToList();
+            Check("the offer does not change by asking", offer.Count == 2 && offer.SequenceEqual(up.Offer(r).Select(p => p.Id)));
+            Check("only perks on offer", !up.Learn(r.Perks.First(p => !offer.Contains(p.Id)).Id, r) && up.Learn(offer[0], r) && !up.Learn(offer[1], r));
+            var mine = Files.Start(roster, 5, r);
+            mine.Crews[a].Fighters[0].Xp = mine.Crews[b].Fighters[0].Xp = r.XpPerLevel;
+            mine.Settle(new Outcome(), r, a);
+            Check("the player's points wait for the player", mine.Crews[a].Fighters[0].Points(r) == 1 && mine.Crews[b].Fighters[0].Points(r) == 0);
 
             // the dead stay dead and are never picked; the wounded sit out their fights
             c = Files.Start(roster, 5, r);

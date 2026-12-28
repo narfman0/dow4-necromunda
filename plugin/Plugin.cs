@@ -12,6 +12,7 @@ using KingArt.BattleLib.Data.Overrides;
 using KingArt.BattleLib.Entities;
 using KingArt.BattleLib.Messages.Public;
 using KingArt.Data;
+using KingArt.ListWrapper;
 using U = UnityEngine.Object;
 
 namespace DoW4Gang
@@ -31,6 +32,7 @@ namespace DoW4Gang
         {
             L = Log;
             Home = Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
+            Pause.Bind(Config);
             var h = new Harmony("narfman0.dow4.gang");
             void Hook(Type t, string method, Type by, string pre = null, string post = null)
             {
@@ -63,6 +65,7 @@ namespace DoW4Gang
 
             var tick = Type.GetType("KingArt.GameCore.Internal.ApplicationUpdater.ApplicationUpdateBehaviour, KingArt.GameCore.Internal", false);
             if (tick != null) Hook(tick, "Update", typeof(Colours), post: nameof(Colours.Tick));
+            if (tick != null) Hook(tick, "Update", typeof(Pause), post: nameof(Pause.Tick));
             else Note("no tick: crews keep the stock colours");
             Note("armed");
         }
@@ -73,7 +76,7 @@ namespace DoW4Gang
     internal sealed class Fighter
     {
         internal string Id, Name, Donor, Crew;
-        internal float Health;
+        internal float Health, Damage = 1, Speed = 1;
         internal bool Fell;
         internal int By;
     }
@@ -94,9 +97,10 @@ namespace DoW4Gang
             return m.Success ? m.Value.ToLowerInvariant() : null;
         }
 
-        public static void Setup(KingArt.BattleLib.Config.ScenarioConfig __1, bool __5)
+        public static void Setup(KingArt.GameLib.Game __instance, KingArt.BattleLib.Config.ScenarioConfig __1, bool __5)
         {
             On = false;
+            Pause.Reset(__instance);
             try
             {
                 _scenario = __1?.Identifier;
@@ -115,6 +119,8 @@ namespace DoW4Gang
                             Id = f.GetProperty("id").GetString(), Name = f.GetProperty("name").GetString(), Crew = crew.Name,
                             Donor = f.GetProperty("unit").GetString(), Health = f.GetProperty("health").GetSingle()
                         };
+                        if (f.TryGetProperty("damage", out var dmg)) x.Damage = dmg.GetSingle();
+                        if (f.TryGetProperty("speed", out var spd)) x.Speed = spd.GetSingle();
                         Make(x);
                         All[x.Id] = x;
                     }
@@ -146,6 +152,15 @@ namespace DoW4Gang
                 var hp = s._maxHealth;
                 log.Add($"{u.Models[i].Model._identifier} x{u.Models[i].Amount} " + Scale(s._skirmishOverrides, ref hp, x.Health));
                 s._maxHealth = hp;
+                if (x.Speed != 1f)
+                {
+                    s.RunSpeed *= x.Speed;
+                    s.CombatSpeed *= x.Speed;
+                    s.ChargeSpeed *= x.Speed;
+                    log.Add($"speed x{x.Speed:0.00}");
+                }
+
+                Arm(x, m.UnitySystemData, log);
                 m.Register();
                 u.Models[i].Model = m;
             }
@@ -162,8 +177,47 @@ namespace DoW4Gang
                 u.Vehicles[i].Vehicle = v;
             }
 
+            Arm(x, u.UnitySystemData, log);
             u.Register();
             Plugin.Note($"{x.Id} \"{x.Name}\" from {x.Donor}: {string.Join("; ", log)}; known to the game: {UnitData.TryGetData(id, out _)}");
+        }
+
+        static int _weapon;
+
+        /// <summary>Own copies of the weapons, so that one fighter's aim does not change everybody's gun.</summary>
+        static void Arm(Fighter x, SystemDataList list, List<string> log)
+        {
+            if (x.Damage == 1f || list == null || list._list == null) return;
+            foreach (var item in list._list)
+            {
+                var w = item?.TryCast<WeaponData>();
+                var from = w?.WeaponSharedData;
+                if (from == null) continue;
+                if (from.SharedAimBoneWeaponSharedData != null || from.AttachedCombiWeaponSharedData != null)
+                {
+                    log.Add(from._identifier + " belongs to a pair: left as it is");
+                    continue;
+                }
+
+                var g = U.Instantiate(from);
+                g.name = g._identifier = $"wpn_{x.Id}_{_weapon++}";
+                var was = g.Damage;
+                g.Damage = was * x.Damage;
+                g.AreaBlastDamage *= x.Damage;
+                g.DamagePerSec *= x.Damage;
+                var o = g._skirmishOverrides;
+                var over = "";
+                if (o != null && o.TryGetFloatOverride("OVERRIDE_KEY_Damage", out var d))
+                {
+                    o.SetFloatOverride("OVERRIDE_KEY_Damage", d * x.Damage);
+                    over = $" (skirmish {d:0.##}->{d * x.Damage:0.##})";
+                }
+
+                if (o != null && o.TryGetFloatOverride("OVERRIDE_KEY_BlastDamage", out var b)) o.SetFloatOverride("OVERRIDE_KEY_BlastDamage", b * x.Damage);
+                g.Register();
+                w.WeaponSharedData = g;
+                log.Add($"{from._identifier} damage {was:0.##}->{g.Damage:0.##}{over}");
+            }
         }
 
         static string Scale(SkirmishOverrideCollection c, ref int hp, float want)
@@ -191,6 +245,7 @@ namespace DoW4Gang
                 if (x.Fell || __0.RemovalType != EntityRemovalType.FatalDamage) return;
                 x.Fell = true;
                 x.By = (int)__0.AttackerBattleSlotId;
+                if (x.Crew == "crew") Pause.Fell();
                 Plugin.Note($"{x.Name} ({x.Crew}) fell to slot {x.By}, read from '{id}' {__0.EntityType}");
             }
             catch (Exception e)
@@ -203,6 +258,7 @@ namespace DoW4Gang
         public static void Finished()
         {
             if (!On) return;
+            Pause.Over();
             try
             {
                 var up = All.Values.Where(f => !f.Fell).Select(f => f.Crew).Distinct().ToList();

@@ -30,7 +30,7 @@ if [ ! -d "$ASIDE" ]; then
 fi
 pgrep -u "$USER" -x steam >/dev/null || "$MODS/tools/steam-isolated.sh" start
 # CAMPAIGN=<file>: the crews come from that campaign and the result goes back into it, so runs are linked fights
-ROSTER=$HERE/data/roster.json
+ROSTER=${ROSTER:-$HERE/data/roster.json}
 if [ -n "${CAMPAIGN:-}" ]; then
   [ -f "$CAMPAIGN" ] || "$HERE/tools/core.sh" new "$CAMPAIGN" "$ROSTER" "${SEED:-7}"
   mkdir -p "$HERE/out"; cp "$ROSTER" "$HERE/out/roster.json"; ROSTER=$HERE/out/roster.json
@@ -40,7 +40,7 @@ python3 "$HERE/tools/make_fight.py" "$FIGHT" --roster "$ROSTER"
 ID=HiveCity_Manufactorum_Gang_$FIGHT
 mkdir -p "$MAPS"
 rm -rf "$G"
-[ "$FIGHT" = onebody ] || { mkdir -p "$G"; cp "$HERE/build/DoW4Gang.dll" "$G/"; cp "$ROSTER" "$G/roster.json"; }
+[ "$FIGHT" = onebody ] || { mkdir -p "$G"; cp "$HERE/build/DoW4Gang.dll" "$G/"; cp "$ROSTER" "$G/roster.json"; touch "$G/unattended"; [ -z "${PAUSETEST:-}" ] || touch "$G/pausetest"; }
 cp "$MODS/build/CustomMaps/DoW4CustomMaps.dll" "$B/plugins/DoW4CustomMaps/"
 rsync -a --delete "$HERE/out/$ID/" "$MAPS/$ID/"
 read -r RES QUALITY <<< "${PICTURE:-1920x1080 medium}"

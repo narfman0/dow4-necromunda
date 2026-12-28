@@ -16,8 +16,14 @@ namespace Gang.Core
         public int XpWin { get; set; }
         public int XpPerLevel { get; set; }
         public int MaxLevel { get; set; }
-        public double HealthPerLevel { get; set; }
-        public double AimPerLevel { get; set; }
+        /// <summary>A perk at every so many levels; a stat point at each.</summary>
+        public int PerkEvery { get; set; }
+        public int MaxStat { get; set; }
+        public double GritHealth { get; set; }
+        public double AimDamage { get; set; }
+        public double PaceSpeed { get; set; }
+        public int WitsMoney { get; set; }
+        public List<Perk> Perks { get; set; } = new List<Perk>();
         public int WinMoney { get; set; }
         public int LoseMoney { get; set; }
         public int TurfMoney { get; set; }
@@ -35,6 +41,19 @@ namespace Gang.Core
         public double HireHealth { get; set; }
     }
 
+    public sealed class Perk
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string Text { get; set; }
+        public double Health { get; set; }
+        public double Damage { get; set; }
+        public double Speed { get; set; }
+        public int Money { get; set; }
+        public int Xp { get; set; }
+        public bool Survives { get; set; }
+    }
+
     public sealed class Fighter
     {
         public string Id { get; set; }
@@ -49,10 +68,52 @@ namespace Gang.Core
         /// <summary>Fights still to miss.</summary>
         public int Out { get; set; }
         public bool Dead { get; set; }
+        public int Grit { get; set; }
+        public int Aim { get; set; }
+        public int Pace { get; set; }
+        public int Wits { get; set; }
+        public List<string> Perks { get; set; } = new List<string>();
+        /// <summary>Hard to Bury works once.</summary>
+        public bool Buried { get; set; }
+
+        public int Points(Rules r) => Level(r) - Grit - Aim - Pace - Wits;
+        public int PerksDue(Rules r) => Math.Min(r.Perks.Count, Level(r) / r.PerkEvery) - Perks.Count;
+        public IEnumerable<Perk> Has(Rules r) => r.Perks.Where(p => Perks.Contains(p.Id));
+
+        public bool Train(string stat, Rules r)
+        {
+            if (Dead || Points(r) <= 0) return false;
+            switch (stat)
+            {
+                case "grit" when Grit < r.MaxStat: Grit++; return true;
+                case "aim" when Aim < r.MaxStat: Aim++; return true;
+                case "pace" when Pace < r.MaxStat: Pace++; return true;
+                case "wits" when Wits < r.MaxStat: Wits++; return true;
+                default: return false;
+            }
+        }
+
+        /// <summary>The two perks on offer. The same two every time it is asked, so nobody can roll again.</summary>
+        public List<Perk> Offer(Rules r)
+        {
+            if (Dead || PerksDue(r) <= 0) return new List<Perk>();
+            var h = 17;
+            foreach (var c in Id + Perks.Count) h = unchecked(h * 31 + c);
+            var dice = new Random(h);
+            return r.Perks.Where(p => !Perks.Contains(p.Id)).OrderBy(_ => dice.Next()).Take(2).ToList();
+        }
+
+        public bool Learn(string perk, Rules r)
+        {
+            if (Offer(r).All(p => p.Id != perk)) return false;
+            Perks.Add(perk);
+            return true;
+        }
 
         public int Level(Rules r) => Math.Min(r.MaxLevel, Xp / r.XpPerLevel);
-        public double Health(Rules r) => BaseHealth * Math.Max(r.MinHealth, 1 + Level(r) * r.HealthPerLevel - Scars * r.ScarHealth);
-        public double Aim(Rules r) => 1 + Level(r) * r.AimPerLevel;
+        public double Health(Rules r) => BaseHealth * Math.Max(r.MinHealth, 1 + Grit * r.GritHealth + Has(r).Sum(p => p.Health) - Scars * r.ScarHealth);
+        public double Damage(Rules r) => 1 + Aim * r.AimDamage + Has(r).Sum(p => p.Damage);
+        public double Speed(Rules r) => 1 + Pace * r.PaceSpeed + Has(r).Sum(p => p.Speed);
         public bool Ready => !Dead && Out == 0;
     }
 
@@ -90,8 +151,9 @@ namespace Gang.Core
         public List<Fighter> Pick(string crew, Rules r) =>
             Crews[crew].Fighters.Where(f => f.Ready).OrderByDescending(f => f.BaseHealth).ThenByDescending(f => f.Xp).Take(r.CrewSize).ToList();
 
-        /// <summary>Wounds, experience, money and turf after a fight, then the market. Returns what happened, line by line.</summary>
-        public List<string> Settle(Outcome o, Rules r)
+        /// <summary>Wounds, experience, money and turf after a fight, then the market. Returns what happened, line by line.
+        /// The player's crew keeps its stat points and perks for the player to spend.</summary>
+        public List<string> Settle(Outcome o, Rules r, string player = null)
         {
             var log = new List<string>();
             var dice = Dice(1);
@@ -109,7 +171,8 @@ namespace Gang.Core
                     o.Kills.TryGetValue(f.Id, out var kills);
                     var level = f.Level(r);
                     f.Kills += kills;
-                    f.Xp += r.XpFight + kills * r.XpKill + (won ? r.XpWin : 0);
+                    f.Xp += r.XpFight + kills * r.XpKill + (won ? r.XpWin : 0) + f.Has(r).Sum(p => p.Xp);
+                    crew.Money += f.Wits * r.WitsMoney + f.Has(r).Sum(p => p.Money);
                     if (o.Fell.Contains(f.Id)) Wound(name, f, r, dice, log);
                     if (!f.Dead && f.Level(r) > level) log.Add($"{name}: {f.Name} reaches level {f.Level(r)}");
                 }
@@ -128,7 +191,12 @@ namespace Gang.Core
                 }
             }
 
-            foreach (var (name, crew) in Crews) Market(name, crew, r, dice, log);
+            foreach (var (name, crew) in Crews)
+            {
+                Market(name, crew, r, dice, log);
+                if (name != player) Drill(crew, r, dice);
+            }
+
             Turn++;
             return log;
         }
@@ -147,10 +215,27 @@ namespace Gang.Core
                 f.Scars++;
                 log.Add($"{crew}: {f.Name} is scarred");
             }
+            else if (!f.Buried && f.Has(r).Any(p => p.Survives))
+            {
+                f.Buried = true;
+                f.Scars++;
+                log.Add($"{crew}: {f.Name} should be dead, and is only scarred");
+            }
             else
             {
                 f.Dead = true;
                 log.Add($"{crew}: {f.Name} is dead");
+            }
+        }
+
+        /// <summary>The computer's crews spend their points as they come.</summary>
+        static void Drill(Crew crew, Rules r, Random dice)
+        {
+            var stats = new[] { "grit", "aim", "pace", "wits" };
+            foreach (var f in crew.Fighters.Where(f => !f.Dead))
+            {
+                for (var i = 0; i < 40 && f.Points(r) > 0; i++) f.Train(stats[dice.Next(stats.Length)], r);
+                while (f.PerksDue(r) > 0) f.Learn(f.Offer(r)[0].Id, r);
             }
         }
 
@@ -226,7 +311,7 @@ namespace Gang.Core
             {
                 plate = d.RootElement.GetProperty("crews").GetProperty(k.Key).GetProperty("plate").Clone(),
                 cloth = d.RootElement.GetProperty("crews").GetProperty(k.Key).GetProperty("cloth").Clone(),
-                fighters = c.Pick(k.Key, r).Select(f => new { id = f.Id, name = f.Name, unit = f.Unit, health = Math.Round(f.Health(r)) }).ToArray()
+                fighters = c.Pick(k.Key, r).Select(f => new { id = f.Id, name = f.Name, unit = f.Unit, health = Math.Round(f.Health(r)), damage = Math.Round(f.Damage(r), 2), speed = Math.Round(f.Speed(r), 2) }).ToArray()
             });
             return JsonSerializer.Serialize(new { crews }, Json);
         }

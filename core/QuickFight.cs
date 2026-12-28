@@ -30,7 +30,7 @@ namespace Gang.Core
                 {
                     var targets = sides[1 - s].men.Where(f => hp[f.Id] > 0).ToList();
                     foreach (var f in sides[s].men.Where(f => hp[f.Id] > 0))
-                        if (dice.NextDouble() < 0.35 * f.Aim(r)) hits.Add((f, targets[dice.Next(targets.Count)], 30 + 60 * dice.NextDouble()));
+                        if (dice.NextDouble() < 0.35) hits.Add((f, targets[dice.Next(targets.Count)], (30 + 60 * dice.NextDouble()) * f.Damage(r)));
                 }
 
                 foreach (var (by, at, much) in hits)
