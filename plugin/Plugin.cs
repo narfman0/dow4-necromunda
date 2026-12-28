@@ -33,6 +33,7 @@ namespace DoW4Gang
             L = Log;
             Home = Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
             Pause.Bind(Config);
+            CrewScreen.Bind(Config);
             var h = new Harmony("narfman0.dow4.gang");
             void Hook(Type t, string method, Type by, string pre = null, string post = null)
             {
@@ -66,6 +67,7 @@ namespace DoW4Gang
             var tick = Type.GetType("KingArt.GameCore.Internal.ApplicationUpdater.ApplicationUpdateBehaviour, KingArt.GameCore.Internal", false);
             if (tick != null) Hook(tick, "Update", typeof(Colours), post: nameof(Colours.Tick));
             if (tick != null) Hook(tick, "Update", typeof(Pause), post: nameof(Pause.Tick));
+            if (tick != null) Hook(tick, "Update", typeof(CrewScreen), post: nameof(CrewScreen.Tick));
             else Note("no tick: crews keep the stock colours");
             Note("armed");
         }

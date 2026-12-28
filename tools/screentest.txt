@@ -1,0 +1,13 @@
+open
+shot crew-1
+pick gang_crew_03
+shot crew-2
+train aim
+train grit
+shot crew-3
+@perk
+shot crew-4
+pick gang_crew_06
+treat
+hire
+shot crew-5

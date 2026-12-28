@@ -193,8 +193,9 @@ namespace Gang.Core
 
             foreach (var (name, crew) in Crews)
             {
+                if (name == player) continue; // hires, treats and trains by hand
                 Market(name, crew, r, dice, log);
-                if (name != player) Drill(crew, r, dice);
+                Drill(crew, r, dice);
             }
 
             Turn++;
@@ -242,26 +243,39 @@ namespace Gang.Core
         /// <summary>What the computer's crew does with its money, and a stand-in for the player's choices in simulations.</summary>
         static void Market(string name, Crew crew, Rules r, Random dice, List<string> log)
         {
-            while (crew.Fighters.Count(f => !f.Dead) < r.CrewSize && crew.Money >= r.HireCost)
-            {
-                crew.Money -= r.HireCost;
-                crew.Hired++;
-                var f = new Fighter
-                {
-                    // the plugin finds fighters by gang_<crew>_<number>
-                    Id = $"gang_{name}_{crew.Fighters.Count + 1:00}", Name = First[dice.Next(First.Length)] + " " + Last[dice.Next(Last.Length)],
-                    Unit = "unit_imp_guardsman_lasgun_default", BaseHealth = r.HireHealth
-                };
-                crew.Fighters.Add(f);
-                log.Add($"{name}: hires {f.Name}");
-            }
-
+            for (var f = Hire(name, crew, r, dice); f != null; f = Hire(name, crew, r, dice)) log.Add($"{name}: hires {f.Name}");
             foreach (var f in crew.Fighters.Where(f => !f.Dead && f.Out > 1).OrderByDescending(f => f.Xp))
             {
                 if (crew.Money < r.MedicCost + r.HireCost) break;
-                crew.Money -= r.MedicCost;
-                f.Out--;
+                Treat(crew, f, r);
             }
+        }
+
+        static Fighter Hire(string name, Crew crew, Rules r, Random dice)
+        {
+            if (crew.Fighters.Count(x => !x.Dead) >= r.CrewSize || crew.Money < r.HireCost) return null;
+            crew.Money -= r.HireCost;
+            crew.Hired++;
+            var f = new Fighter
+            {
+                // the plugin finds fighters by gang_<crew>_<number>
+                Id = $"gang_{name}_{crew.Fighters.Count + 1:00}", Name = First[dice.Next(First.Length)] + " " + Last[dice.Next(Last.Length)],
+                Unit = "unit_imp_guardsman_lasgun_default", BaseHealth = r.HireHealth
+            };
+            crew.Fighters.Add(f);
+            return f;
+        }
+
+        /// <summary>The player hires somebody; null when the crew is full or the money short.</summary>
+        public Fighter Hire(string crew, Rules r) => Hire(crew, Crews[crew], r, Dice(100 + Crews[crew].Hired));
+
+        /// <summary>The medic: one fight less to sit out.</summary>
+        public static bool Treat(Crew crew, Fighter f, Rules r)
+        {
+            if (f.Dead || f.Out <= 0 || crew.Money < r.MedicCost) return false;
+            crew.Money -= r.MedicCost;
+            f.Out--;
+            return true;
         }
     }
 

@@ -185,6 +185,15 @@ Rules: rules.json beside the program, or GANG_RULES=<file>";
             mine.Settle(new Outcome(), r, a);
             Check("the player's points wait for the player", mine.Crews[a].Fighters[0].Points(r) == 1 && mine.Crews[b].Fighters[0].Points(r) == 0);
 
+            // hiring and the medic, by hand
+            mine.Crews[a].Money = r.HireCost + r.MedicCost;
+            Check("a full crew hires nobody", mine.Hire(a, r) == null);
+            mine.Crews[a].Fighters[9].Dead = true;
+            Check("hiring costs money", mine.Hire(a, r) != null && mine.Crews[a].Money == r.MedicCost);
+            mine.Crews[a].Fighters[1].Out = 2;
+            Check("the medic costs money and helps", Campaign.Treat(mine.Crews[a], mine.Crews[a].Fighters[1], r) && mine.Crews[a].Fighters[1].Out == 1 && mine.Crews[a].Money == 0);
+            Check("no money, no medic", !Campaign.Treat(mine.Crews[a], mine.Crews[a].Fighters[1], r));
+
             // the dead stay dead and are never picked; the wounded sit out their fights
             c = Files.Start(roster, 5, r);
             var gone = c.Crews[a].Fighters[1];
