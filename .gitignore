@@ -5,3 +5,4 @@ plugin/bin/
 __pycache__/
 core/obj/
 core/bin/
+dist/

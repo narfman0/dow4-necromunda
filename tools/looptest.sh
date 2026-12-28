@@ -27,12 +27,13 @@ if [ ! -d "$ASIDE" ]; then
 fi
 pgrep -u "$USER" -x steam >/dev/null || "$MODS/tools/steam-isolated.sh" start
 rm -rf "$G"; mkdir -p "$G"
-cp "$HERE/build/DoW4Gang.dll" "$HERE/data/roster.json" "$HERE/core/rules.json" "$HERE/core/gangs.json" "$G/"
+"$HERE/tools/release.sh" looptest | tail -1
+Z=$(mktemp -d -p "$HERE/out"); unzip -q "$HERE/dist/GangCampaign-looptest.zip" -d "$Z"; Z=$Z/BepInEx/plugins   # what a player installs
+cp "$Z"/DoW4Gang/* "$G/"
 cp "$HERE/tools/looptest.txt" "$G/screentest"; touch "$G/unattended"
 [ -z "${2:-}" ] || cp "$2" "$G/campaign.json"
-python3 "$HERE/tools/make_fight.py" roster
-mkdir -p "$MAPS"; cp "$MODS/build/CustomMaps/DoW4CustomMaps.dll" "$B/plugins/DoW4CustomMaps/"
-rsync -a --delete "$HERE/out/$ID/" "$MAPS/$ID/"
+mkdir -p "$MAPS"; cp "$Z/DoW4CustomMaps/DoW4CustomMaps.dll" "$B/plugins/DoW4CustomMaps/"
+rsync -a --delete "$Z/DoW4CustomMaps/maps/$ID/" "$MAPS/$ID/"
 printf 'RES=1920x1080\nQUALITY=medium\n' > "$B/../../../picture"
 "$MODS/tools/boxrun.sh" "$NAME" '{"scenario":"","mode":"","seconds":1100,"maxSeconds":1300,"shotEvery":20,"fast":true}'
 cp "$G"/*.png "$G/campaign.json" "$O/" || true
