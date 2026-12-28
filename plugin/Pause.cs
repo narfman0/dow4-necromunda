@@ -175,8 +175,25 @@ namespace DoW4Gang
         static int _step;
         static float _at;
 
+        static int _selects, _moves;
+
+        /// <summary>Test only: does an order reach the battle? Called on the simulation's thread.</summary>
+        public static void SawSelect() => System.Threading.Interlocked.Increment(ref _selects);
+        public static void SawMove() => System.Threading.Interlocked.Increment(ref _moves);
+
+        static string State(SelectionManager pick, int id)
+        {
+            var g = Pause.Game;
+            var h = g.CommandHandler;
+            var l = h?.TryCast<KingArt.GameLib.Control.LocalCommandHandler>();
+            var order = pick.UnitService.TryGetCurrentOrder(id, out var o) ? o.ToString() : "unknown";
+            return $"order {order}; battle saw {_selects} selects, {_moves} moves; waiting {(l == null ? "?" : l._commandBuffer._commands.Count.ToString())}; "
+                + $"player {g.LocalPlayerId}, operator {h?.LocalOperatorId}, slot {(int)g.LocalPlayerBattleSlotId}, unit's slot {(int)pick.EntityService.GetBattleSlotId(id)}, tick {h?.Tick}";
+        }
+
         internal static void Reset()
         {
+            _selects = _moves = 0;
             Rows.Clear();
             _step = File.Exists(Path.Combine(Plugin.Home, "pausetest")) ? 1 : 0;
             _at = 0;
@@ -193,11 +210,22 @@ namespace DoW4Gang
             switch (_step)
             {
                 case 1:
-                    if (Pause.Crew().Count == 0) return;
+                    var first = Pause.Crew();
+                    if (first.Count == 0) return;
+                    // the control: one order without a pause
+                    Plugin.Note("pausetest: before: " + State(pick, first[0].id));
+                    Pause.Game.Select(KingArt.BattleLib.Control.Commands.SelectMode.Replace, first[0].id, Pause.Game.LocalPlayerBattleSlotId);
+                    Pause.Game.Move(new Vector2D(-172, -118), Vector2D.Zero, -1, false);
                     _step = 2;
                     _at = now + 1.5f;
                     return;
                 case 2:
+                    foreach (var (id, _) in Pause.Crew())
+                    {
+                        Plugin.Note("pausetest: control, no pause: " + State(pick, id));
+                        break;
+                    }
+
                     Pause.Set(true, "test");
                     var i = 0;
                     foreach (var (id, who) in Pause.Crew())
@@ -214,12 +242,20 @@ namespace DoW4Gang
                     return;
                 case 3:
                     foreach (var r in Rows) r.Held = Where(r.Id);
+                    if (Rows.Count > 0) Plugin.Note("pausetest: end of the pause: " + State(pick, Rows[0].Id));
                     Pause.Set(false, "test");
                     _step = 4;
                     _at = now + 9f;
                     return;
                 default:
                     int still = 0, went = 0, alive = 0;
+                    foreach (var r in Rows)
+                        if (!r.Who.Fell)
+                        {
+                            Plugin.Note("pausetest: after: " + State(pick, r.Id));
+                            break;
+                        }
+
                     foreach (var r in Rows)
                     {
                         var p = Where(r.Id);
