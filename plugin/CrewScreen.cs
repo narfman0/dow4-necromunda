@@ -527,7 +527,15 @@ namespace DoW4Gang
     {
         static string[] _do;
         static int _i = -1;
-        static float _at;
+        static float _at, _since, _leaveAt;
+        static KingArt.UI.ViewModels.MatchResultViewModel _results;
+
+        /// <summary>The result screen opened: leave it by its own menu button once it has settled.</summary>
+        public static void Results(KingArt.UI.ViewModels.MatchResultViewModel __instance)
+        {
+            _results = __instance;
+            _leaveAt = Time.realtimeSinceStartup + 12f;
+        }
 
         internal static void Tick()
         {
@@ -555,6 +563,28 @@ namespace DoW4Gang
             }
 
             _at = Time.realtimeSinceStartup + 1.5f;
+            if (_i < _do.Length && _do[_i] == "wait")
+            {
+                if (_since == 0f) _since = Time.realtimeSinceStartup;
+                if (!CrewScreen.Shown && Time.realtimeSinceStartup - _since < 500f)
+                {
+                    if (_results != null && Time.realtimeSinceStartup > _leaveAt)
+                    {
+                        var r = _results;
+                        _results = null;
+                        Plugin.Note("screentest: result screen: to the menu");
+                        r._returnToMenuButton.OnClick();
+                    }
+
+                    return;
+                }
+
+                Plugin.Note($"screentest: wait: {(CrewScreen.Shown ? "the crew screen is back" : "THE CREW SCREEN DID NOT COME BACK")} after {Time.realtimeSinceStartup - _since:0} s");
+                _since = 0f;
+                _i++;
+                return;
+            }
+
             if (_i >= _do.Length)
             {
                 _i = -2;

@@ -220,7 +220,7 @@ namespace Gang.Core
         public string Winner { get; set; }
         public HashSet<string> Fought { get; set; } = new HashSet<string>();
         public HashSet<string> Fell { get; set; } = new HashSet<string>();
-        /// <summary>Kills by fighter id; the game does not tell us yet, QuickFight does.</summary>
+        /// <summary>Kills by fighter id.</summary>
         public Dictionary<string, int> Kills { get; set; } = new Dictionary<string, int>();
     }
 
@@ -536,6 +536,7 @@ namespace Gang.Core
                 var fell = f.GetProperty("fell").GetBoolean();
                 o.Fought.Add(id);
                 if (fell) o.Fell.Add(id);
+                if (fell && f.TryGetProperty("killer", out var k) && k.ValueKind == JsonValueKind.String) o.Kills[k.GetString()] = (o.Kills.TryGetValue(k.GetString(), out var had) ? had : 0) + 1;
                 left[crew] = (left.TryGetValue(crew, out var n) ? n : 0) + (fell ? 0 : 1);
             }
 

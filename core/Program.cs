@@ -232,7 +232,7 @@ Rules: rules.json beside the program, or GANG_RULES=<file>";
                     Files.Save(c, save);
                     var ticket = roster.RootElement.GetProperty("ticket").GetString();
                     var men = roster.RootElement.GetProperty("crews").EnumerateObject().SelectMany(s => s.Value.GetProperty("fighters").EnumerateArray()
-                        .Select(f => $"{{\"id\":\"{f.GetProperty("id").GetString()}\",\"crew\":\"{s.Name}\",\"fell\":{(s.Name == "rivals" ? "true" : "false")}}}"));
+                        .Select(f => $"{{\"id\":\"{f.GetProperty("id").GetString()}\",\"crew\":\"{s.Name}\",\"fell\":{(s.Name == "rivals" ? "true,\"killer\":\"gang_crew_01\"" : "false")}}}"));
                     var text = "{\"fighters\":[" + string.Join(",", men) + "],\"ticket\":\"";
                     File.WriteAllText(res, text + "1-1-nobody\"}");
                     if (turn == 0) Check("a strange result is refused", Refused(() => Files.Apply(save, res, gangs, r)) != null);
@@ -243,6 +243,7 @@ Rules: rules.json beside the program, or GANG_RULES=<file>";
                     if (turn == 0)
                     {
                         Check("the win counts for the player against that gang", c.Turn == 1 && c.Crews[Files.Player].Turf == mine + 1);
+                        Check("kills reach the fighter who made them", c.Crews[Files.Player].Fighters[0].Kills == r.StartCrew && c.Crews[Files.Player].Fighters[0].Xp == r.XpFight + r.XpWin + r.StartCrew * r.XpKill);
                         Check("all districts are still there", c.Crews.Values.Sum(x => x.Turf) == 12);
                         Check("the same result twice is refused", Refused(() => Files.Apply(save, res, gangs, r)) != null && Files.Load(save).Turn == 1);
                         Check("the save before the fight is kept", Files.Load(save + ".turn000").Turn == 0);

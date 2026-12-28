@@ -1,0 +1,15 @@
+open
+found bell
+shot loop-1-crew
+go
+fight kiln
+wait
+shot loop-2-after
+on
+shot loop-3-crew
+go
+fight marsh
+wait
+shot loop-4-after
+on
+shot loop-5-crew

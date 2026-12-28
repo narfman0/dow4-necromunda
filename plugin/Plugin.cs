@@ -69,6 +69,8 @@ namespace DoW4Gang
             if (tick != null) Hook(tick, "Update", typeof(Pause), post: nameof(Pause.Tick));
             if (tick != null) Hook(tick, "Update", typeof(CrewScreen), post: nameof(CrewScreen.Tick));
             else Note("no tick: crews keep the stock colours");
+            if (File.Exists(Path.Combine(Home, "screentest")))
+                Hook(typeof(KingArt.UI.ViewModels.MatchResultViewModel), "SetUpButtonStates", typeof(ScreenTest), post: nameof(ScreenTest.Results));
             Note("armed");
         }
 
@@ -81,6 +83,8 @@ namespace DoW4Gang
         internal float Health, Damage = 1, Speed = 1;
         internal bool Fell;
         internal int By;
+        /// <summary>Id of the fighter whose weapon did it, null when the game does not say.</summary>
+        internal string Killer;
     }
 
     internal static class Fight
@@ -246,7 +250,7 @@ namespace DoW4Gang
         /// <summary>Own copies of the weapons, so that one fighter's aim does not change everybody's gun.</summary>
         static void Arm(Fighter x, SystemDataList list, List<string> log)
         {
-            if (x.Damage == 1f || list == null || list._list == null) return;
+            if (list == null || list._list == null) return; // a copy even at plain damage: its name tells who made a kill
             foreach (var item in list._list)
             {
                 var w = item?.TryCast<WeaponData>();
@@ -304,8 +308,11 @@ namespace DoW4Gang
                 if (x.Fell || __0.RemovalType != EntityRemovalType.FatalDamage) return;
                 x.Fell = true;
                 x.By = (int)__0.AttackerBattleSlotId;
+                var gun = __0.AttackerWeaponIdentifierOnDeath;
+                var by = Key(gun);
+                if (by != null && All.TryGetValue(by, out var k) && k.Crew != x.Crew) x.Killer = k.Id;
                 if (x.Crew == "crew") Pause.Fell();
-                Plugin.Note($"{x.Name} ({x.Crew}) fell to slot {x.By}, read from '{id}' {__0.EntityType}");
+                Plugin.Note($"{x.Name} ({x.Crew}) fell to {(x.Killer == null ? "slot " + x.By : All[x.Killer].Name)} (weapon '{gun}'), read from '{id}' {__0.EntityType}");
             }
             catch (Exception e)
             {
@@ -324,7 +331,7 @@ namespace DoW4Gang
                 var o = new
                 {
                     scenario = _scenario, ticket = _ticket, winner = up.Count == 1 ? up[0] : null,
-                    fighters = All.Values.Select(f => new { id = f.Id, name = f.Name, crew = f.Crew, fell = f.Fell, fellToSlot = f.Fell ? f.By : 0 }).ToArray()
+                    fighters = All.Values.Select(f => new { id = f.Id, name = f.Name, crew = f.Crew, fell = f.Fell, fellToSlot = f.Fell ? f.By : 0, killer = f.Killer }).ToArray()
                 };
                 File.WriteAllText(Path.Combine(Plugin.Home, "result.json"), JsonSerializer.Serialize(o, new JsonSerializerOptions { WriteIndented = true }));
                 Plugin.Note($"result written: winner {o.winner ?? "nobody"}, {All.Values.Count(f => f.Fell)} of {All.Count} fell");
