@@ -156,6 +156,15 @@ def finish(pack, wanted, centre, health):
                 n["CameraStartPosition"] = {"X": float(centre[0]), "Y": float(centre[1])}
                 cameras += 1
                 hits += 1
+        if f.name == "battleplan.json":
+            # the canvas's base layout: 14 armed Ork banners for slot 2, one of them beside the fight (seen shooting the crew)
+            layouts = data["Data"].get("BattleSlotBaseBlueprints") or []
+            if layouts:
+                data["Data"]["BattleSlotBaseBlueprints"] = []
+                hits += 1
+                print(f"{len(layouts)} base layout of the canvas removed")
+            if data["Data"].get("BattleSlotBaseTemplates") or any("SpawnStructure" in str(n.get("$type", "")) for n in walk(data)):
+                sys.exit("the canvas still puts up buildings")
         if f.name == "battleplan.json" and health != 100:
             tough = toughen(data, health)
             hits += tough

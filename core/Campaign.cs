@@ -357,7 +357,7 @@ namespace Gang.Core
         void Market(string name, Crew crew, Rules r, Random dice, List<string> log)
         {
             var type = TypeOf(crew);
-            for (var f = Hire(name, crew, r, dice); f != null; f = Hire(name, crew, r, dice)) log.Add($"{name}: hires {f.Name}");
+            for (var f = Hire(name, crew, r, dice); f != null; f = Hire(name, crew, r, dice)) log.Add($"{Title(name)}: hires {f.Name}");
             foreach (var f in crew.Fighters.Where(f => !f.Dead && f.Out > 1).OrderByDescending(f => f.Xp))
             {
                 if (crew.Money < r.MedicCost + r.HireCost) break;
