@@ -113,12 +113,19 @@ namespace DoW4Gang
             var o = new List<(int, Fighter)>();
             var s = ServiceLocator.GetService<ISelectionManager>()?.TryCast<SelectionManager>();
             if (s == null) return o;
-            var e = s.EntityService;
-            foreach (var x in Fight.All.Values)
+            try
             {
-                if (x.Crew != "crew" || x.Fell) continue;
-                var l = e.GetEntitiesOfIdentifier("unit_" + x.Id);
-                if (l != null && l.Count > 0) o.Add((l[0], x));
+                var e = s.EntityService;
+                foreach (var x in Fight.All.Values)
+                {
+                    if (x.Crew != "crew" || x.Fell) continue;
+                    var l = e.GetEntitiesOfIdentifier("unit_" + x.Id);
+                    if (l != null && l.Count > 0) o.Add((l[0], x));
+                }
+            }
+            catch (Exception ex) when (!_begun && ex.Message.Contains("not ready"))
+            {
+                o.Clear(); // the battle is still being set up: asked again a little later
             }
 
             return o;
