@@ -184,6 +184,16 @@ namespace DoW4Gang
 
         static int _asked;
         static Row _control;
+        static int _try, _look;
+
+        /// <summary>One line about what a fighter is doing right now, from the battle's own books.</summary>
+        static string Doing(int id, Vector2 at)
+        {
+            var b = KingArt.BattleLib.Battle.BehaviourSystem;
+            var o = KingArt.BattleLib.Battle.OrderSystem;
+            var to = b.TryGetMoveTarget(id, out var m) ? $"{m.X:0.0},{m.Y:0.0}" : "none";
+            return $"at {at.x:0.0},{at.y:0.0}, order {b.GetActiveOrder(id)}, given order {o.HasActiveOrder(id)}, queued {o.HasQueuedOrder(id)}, move target {to}, free for orders {b.CanGetNewOrder(id)}";
+        }
 
         /// <summary>Select one fighter the way a click does, by command; the number says later whether the battle took it.</summary>
         static void Take(int id) =>
@@ -232,11 +242,34 @@ namespace DoW4Gang
                     var one = Pause.Crew();
                     if (one.Count == 0) return;
                     _control = new Row { Id = one[one.Count - 1].id, Who = one[one.Count - 1].who, From = Where(one[one.Count - 1].id) };
-                    _control.To = _control.From + new Vector2(-14, 0); // straight back, away from the rivals
+                    _try = 0;
+                    _step = 12;
+                    return;
+                case 12: // three ways to send the same fighter back, each watched for two seconds
+                    if (_try == 3 || _control.Who.Fell)
+                    {
+                        _step = 2;
+                        return;
+                    }
+
+                    _control.From = Where(_control.Id);
+                    _control.To = _control.From + new Vector2(-14, 0);
+                    Plugin.Note($"pausetest: try {_try} before: {Doing(_control.Id, _control.From)}");
                     Take(_control.Id);
-                    Pause.Game.Move(new Vector2D(_control.To.x, _control.To.y), Vector2D.Zero, -1, false);
-                    _step = 2;
-                    _at = now + 4f;
+                    var goal = new Vector2D(_control.To.x, _control.To.y);
+                    if (_try == 0) Pause.Game.Move(goal, Vector2D.Zero, -1, false);
+                    else if (_try == 1) Pause.Game.Move(goal, new Vector2D(-1f, 0f), -1, false);
+                    else Pause.Game.AttackMove(goal, false);
+                    _look = 0;
+                    _step = 13;
+                    _at = now + 0.1f;
+                    return;
+                case 13:
+                    Plugin.Note($"pausetest: try {_try} look {_look}: {Doing(_control.Id, Where(_control.Id))}");
+                    _at = now + 0.25f;
+                    if (++_look < 8) return;
+                    _try++;
+                    _step = 12;
                     return;
                 case 2:
                     Plugin.Note($"pausetest: control, no pause: {_control.Who.Name} had 14 m to go, {(_control.To - Where(_control.Id)).magnitude:0.0} m left{(_control.Who.Fell ? ", fell" : "")}; {State(pick, _control.Id)}");
